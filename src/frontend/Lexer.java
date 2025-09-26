@@ -149,6 +149,16 @@ public class Lexer {
             }
         }
 
+        if (lastChar == '=') {
+            lastChar = reader.read();
+            if (lastChar == '=') {
+                lastChar = reader.read();
+                return new Token(TokenType.EQ, "==", lineNumber);
+            } else {
+                return new Token(TokenType.ASSIGN, "=", lineNumber);
+            }
+        }
+
         if (lastChar == '&') {
             lastChar = reader.read();
             if (lastChar == '&') {
@@ -164,10 +174,10 @@ public class Lexer {
             lastChar = reader.read();
             if (lastChar == '|') {
                 lastChar = reader.read();
-                return new Token(TokenType.OR, "|", lineNumber);
+                return new Token(TokenType.OR, "||", lineNumber);
             } else {
                 error(lineNumber);
-                return new Token(TokenType.OR, "|", lineNumber);
+                return new Token(TokenType.OR, "||", lineNumber);
             }
         }
 
