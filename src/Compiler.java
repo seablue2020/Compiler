@@ -1,8 +1,14 @@
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
 import frontend.Lexer;
+import frontend.Parser;
 import frontend.Token;
 import frontend.TokenType;
+import frontend.ast.AstPrinter;
+import frontend.ast.CompUnit;
 
 public class Compiler {
 
@@ -13,45 +19,58 @@ public class Compiler {
             Lexer.initWithFile(inputFile);
 
             // Create output files
-            FileWriter lexerWriter = new FileWriter("lexer.txt");
+            FileWriter parserWriter = new FileWriter("parser.txt");
             FileWriter errorWriter = new FileWriter("error.txt");
 
-            // Set the error writer for the lexer
-            Lexer.setErrorWriter(errorWriter);
-
-            // Process tokens
+            // Step 1: Collect all tokens from lexer
+            List<Token> tokens = new ArrayList<>();
             Token token;
-            StringBuilder lexerOutput = new StringBuilder();
+            boolean hasLexerError = false;
 
             while ((token = Lexer.gettok()).getType() != TokenType.EOF) {
-                // Check for errors in the token itself
                 if (token.getType() == null) {
-                    // This is an error token (unexpected character)
-                    errorWriter.write("Error at line " + token.getLineNumber() + ": Unexpected character '" + token.getContent() + "'\n");
+                    // Lexer error
+                    hasLexerError = true;
+                    errorWriter.write(token.getLineNumber() + " " + "a\n");
                 } else {
-                    // Add token to lexer output
-                    lexerOutput.append(token.toString()).append("\n");
+                    tokens.add(token);
                 }
             }
+            // Add EOF token
+            tokens.add(token);
 
-            // Check if there were any errors
-            boolean hasError = Lexer.hasError();
-
-            // Write output to appropriate file
-            if (hasError) {
-                //System.out.println("Compilation failed. Errors written to error.txt");
-            } else {
-                // If no errors, write to lexer.txt
-                lexerWriter.write(lexerOutput.toString());
-                // System.out.println("Compilation successful. Output written to lexer.txt");
+            // Check if there were any lexer errors
+            if (Lexer.hasError()) {
+                hasLexerError = true;
             }
 
-            // Close the writers
-            lexerWriter.close();
+            // Step 2: If no lexer errors, parse and print AST
+            if (!hasLexerError) {
+                try {
+                    // Parse the tokens
+                    Parser parser = new Parser(tokens);
+                    CompUnit compUnit = parser.parseCompUnit();
+
+                    // Print the AST with tokens to parser.txt
+                    parserWriter.close(); // Close first so AstPrinter can open it
+                    AstPrinter printer = new AstPrinter("parser.txt");
+                    printer.print(compUnit);
+                    printer.close();
+
+                } catch (Exception e) {
+                    // Parser error
+                    System.err.println("Parse error: " + e.getMessage());
+                    e.printStackTrace();
+                }
+            } else {
+                parserWriter.close();
+            }
+
             errorWriter.close();
 
         } catch (IOException e) {
             System.err.println("Error: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 }

@@ -5,14 +5,14 @@ import java.util.List;
 
 public abstract class Decl {
     interface Visitor<R> {
-        <R> R visitConstDecl(ConstDecl constDecl);
-        <R> R visitConstDef(ConstDef constDef);
-        <R> R visitVarDecl(VarDecl varDecl);
-        <R> R visitVarDef(VarDef varDef);
-        <R> R visitFuncDef(FuncDef funcDef);
-        <R> R visitFuncFParams(FuncFParams funcFParams);
-        <R> R visitFuncFParam(FuncFParam funcFParam);
-        <R> R visitMainFuncDef(MainFuncDef mainFuncDef);
+        R visitConstDecl(ConstDecl constDecl);
+        R visitConstDef(ConstDef constDef);
+        R visitVarDecl(VarDecl varDecl);
+        R visitVarDef(VarDef varDef);
+        R visitFuncDef(FuncDef funcDef);
+        R visitFuncFParams(FuncFParams funcFParams);
+        R visitFuncFParam(FuncFParam funcFParam);
+        R visitMainFuncDef(MainFuncDef mainFuncDef);
     }
 
     abstract <R> R accept(Visitor<R> visitor);
@@ -35,6 +35,7 @@ public abstract class Decl {
 
     }
 
+    // ConstDef → Ident [ '[' ConstExp ']' ] '=' ConstInitVal
     public static class ConstDef extends Decl {
         final Token identifier;  // 标识符
         final Expr.ConstExp arraySize;  // 数组大小，可以为 null

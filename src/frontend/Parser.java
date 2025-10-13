@@ -142,7 +142,6 @@ public class Parser {
 
     private ConstDecl parseConstDecl() {
         // ConstDecl → 'const' BType ConstDef { ',' ConstDef } ';'
-        match(TokenType.CONST);
         Token btype = advance(); // 'int'
         List<Decl.ConstDef> constDefs = new ArrayList<>();
         constDefs.add(parseConstDef());

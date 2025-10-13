@@ -6,20 +6,20 @@ import frontend.ast.Expr.LVal;
 import java.util.List;
 
 public abstract class Stmt {
-    interface Vistor<R> {
-        <R> R visitBlock(Block block);
-        <R> R visitAssignment(Assignment assignment);
-        <R> R visitExprStmt(ExprStmt exprStmt);
-        <R> R visitIfStmt(If ifStmt);
-        <R> R visitForStmt(For forStmt);
-        <R> R visitForstmt(Forstmt forstmt);
-        <R> R visitBreakStmt(Break breakStmt);
-        <R> R visitContinueStmt(Continue continueStmt);
-        <R> R visitReturnStmt(Return returnStmt);
-        <R> R visitPrintfStmt(Printf printfStmt);
+    interface Visitor<R> {
+        R visitBlock(Block block);
+        R visitAssignment(Assignment assignment);
+        R visitExprStmt(ExprStmt exprStmt);
+        R visitIfStmt(If ifStmt);
+        R visitForStmt(For forStmt);
+        R visitForstmt(Forstmt forstmt);
+        R visitBreakStmt(Break breakStmt);
+        R visitContinueStmt(Continue continueStmt);
+        R visitReturnStmt(Return returnStmt);
+        R visitPrintfStmt(Printf printfStmt);
     }
 
-    abstract <R> R accept(Vistor<R> vistor);
+    abstract <R> R accept(Visitor<R> visitor);
 
     // Block → '{' { BlockItem } '}'
     public static class Block extends Stmt {
@@ -28,8 +28,8 @@ public abstract class Stmt {
             this.items = items;
         }
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitBlock(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitBlock(this);
         }
     }
 
@@ -45,8 +45,8 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitAssignment(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitAssignment(this);
         }
     }
 
@@ -58,8 +58,8 @@ public abstract class Stmt {
             this.exp = exp;
         }
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitExprStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitExprStmt(this);
         }
     }
 
@@ -77,8 +77,8 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitIfStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitIfStmt(this);
         }
     }
 
@@ -98,8 +98,8 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitForStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitForStmt(this);
         }
     }
 
@@ -114,22 +114,22 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitForstmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitForstmt(this);
         }
     }
 
     public static class Break extends Stmt {
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitBreakStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitBreakStmt(this);
         }
     }
 
     public static class Continue extends Stmt {
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitContinueStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitContinueStmt(this);
         }
     }
 
@@ -139,8 +139,8 @@ public abstract class Stmt {
             this.returnExp = returnExp;
         }
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitReturnStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitReturnStmt(this);
         }
     }
 
@@ -153,8 +153,8 @@ public abstract class Stmt {
             this.args = args;
         }
         @Override
-        <R> R accept(Vistor<R> vistor) {
-            return vistor.visitPrintfStmt(this);
+        <R> R accept(Visitor<R> visitor) {
+            return visitor.visitPrintfStmt(this);
         }
     }
 }
