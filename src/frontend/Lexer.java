@@ -50,9 +50,6 @@ public class Lexer {
                     lastChar = -1;
                     break;
                 }
-                if (c == '\n') {
-                    lineNumber++;
-                }
                 if (Character.isLetterOrDigit(c) || c == '_') {
                     sb.append((char) c);
                     lastChar = c;
@@ -70,9 +67,6 @@ public class Lexer {
             do {
                 sb.append((char) lastChar);
                 lastChar = reader.read();
-                if (lastChar == '\n') {
-                    lineNumber++;
-                }
             } while (lastChar != -1 && Character.isDigit(lastChar));
 
             numVal = Integer.parseInt(sb.toString());
@@ -87,10 +81,6 @@ public class Lexer {
                 do {
                     lastChar = reader.read();
                 } while (lastChar != -1 && lastChar != '\n' && lastChar != '\r');
-
-                if (lastChar == '\n') {
-                    lineNumber++;
-                }
 
                 if (lastChar != -1)
                     return gettok();
@@ -107,9 +97,6 @@ public class Lexer {
                     }
                     if (prevChar == '*' && lastChar == '/') {
                         lastChar = reader.read(); // Read the next character after */
-                        if (lastChar == '\n') {
-                            lineNumber++;
-                        }
                         break;
                     }
                     prevChar = lastChar;
