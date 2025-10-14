@@ -1,5 +1,9 @@
 package frontend;
 
+import error.Error;
+import error.ErrorRecorder;
+import error.ErrorType;
+
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
@@ -15,6 +19,7 @@ public class Lexer {
 
     private static BufferedReader reader =
             new BufferedReader(new InputStreamReader(System.in));
+    private static ErrorRecorder errorRecorder;
 
     private static int lastChar = ' ';
     private static int lineNumber = 0;
@@ -165,7 +170,7 @@ public class Lexer {
                 lastChar = reader.read();
                 return new Token(TokenType.AND, "&&", lineNumber);
             } else {
-                error(lineNumber);
+                errorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
                 return new Token(TokenType.AND, "&&", lineNumber);
             }
         }
@@ -176,7 +181,7 @@ public class Lexer {
                 lastChar = reader.read();
                 return new Token(TokenType.OR, "||", lineNumber);
             } else {
-                error(lineNumber);
+                errorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
                 return new Token(TokenType.OR, "||", lineNumber);
             }
         }
@@ -206,37 +211,11 @@ public class Lexer {
         return new Token(TokenType.lookup(String.valueOf((char) thisChar)), String.valueOf((char)thisChar), thisChar, lineNumber);
     }
 
-    // Getters for identifier and number
-    public static String getIdentifierStr() {
-        return identifierStr;
-    }
-
-    public static double getNumVal() {
-        return numVal;
-    }
-
     private static boolean hasError = false;
-    private static java.io.FileWriter errorWriter = null;
-
-    public static void setErrorWriter(java.io.FileWriter writer) {
-        errorWriter = writer;
-    }
 
     public static boolean hasError() {
         return hasError;
     }
 
-    public static void error(int lineNumber) {
-        hasError = true;
-        try {
-            if (errorWriter != null) {
-                errorWriter.write(lineNumber + " a\n");
-            } else {
-                System.out.println(lineNumber + " a");
-            }
-        } catch (java.io.IOException e) {
-            System.err.println("Error writing to error file: " + e.getMessage());
-        }
-    }
-
 }
+

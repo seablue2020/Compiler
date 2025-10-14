@@ -1,6 +1,9 @@
 package frontend;
 
 
+import error.Error;
+import error.ErrorRecorder;
+import error.ErrorType;
 import frontend.ast.BlockItem;
 import frontend.ast.CompUnit;
 import frontend.ast.Decl;
@@ -20,6 +23,7 @@ import java.util.List;
 public class Parser {
     private final List<Token> tokens;
     private int current = 0;
+    private static ErrorRecorder errorRecorder;
 
     public Parser(List<Token> tokens) {
         this.tokens = tokens;
@@ -74,6 +78,21 @@ public class Parser {
     private boolean checkNext(TokenType type) {
         return type == peekNext().getType();
     }
+
+    // 处理i, j, k类错误
+    private void consume(TokenType type) {
+        if (check(type)) {
+            advance();
+        } else {
+            switch (type) {
+                case SEMI -> errorRecorder.addError(new Error(ErrorType.MISS_SEIMICON, previous().getLineNumber()));
+                case RPAREN -> errorRecorder.addError(new Error(ErrorType.MISS_RPARENT, previous().getLineNumber()));
+                case RBRACKET -> errorRecorder.addError(new Error(ErrorType.MISS_RBRACK, previous().getLineNumber()));
+                default -> errorRecorder.addError(new Error(ErrorType.UNKNOWN, previous().getLineNumber()));
+            }
+        }
+    }
+
 
     /**
      * 正式parser的部分
@@ -148,7 +167,7 @@ public class Parser {
         while (match(TokenType.COMMA)) {
             constDefs.add(parseConstDef());
         }
-        match(TokenType.SEMI);
+        consume(TokenType.SEMI);
         return new Decl.ConstDecl(btype, constDefs);
     }
 
@@ -158,7 +177,7 @@ public class Parser {
         Expr.ConstExp arraySize = null;
         if (match(TokenType.LBRACKET)) {
             arraySize = parseConstExp();
-            match(TokenType.RBRACKET);
+            consume(TokenType.RBRACKET);
         }
         match(TokenType.ASSIGN);
         Expr.ConstInitVal constInitVal = parseConstInitVal();
@@ -192,7 +211,7 @@ public class Parser {
         while (match(TokenType.COMMA)) {
             varDefs.add(parseVarDef());
         }
-        match(TokenType.SEMI);
+        consume(TokenType.SEMI);
         return new Decl.VarDecl(isStatic, btype, varDefs);
     }
 
@@ -202,7 +221,7 @@ public class Parser {
         Expr.ConstExp arraySize = null;
         if (match(TokenType.LBRACKET)) {
             arraySize = parseConstExp();
-            match(TokenType.RBRACKET);
+            consume(TokenType.RBRACKET);
         }
 
         Expr.InitVal initVal = null;
@@ -243,7 +262,7 @@ public class Parser {
             params = parseFuncFParams();
         }
 
-        match(TokenType.RPAREN); // ')'
+        consume(TokenType.RPAREN); // ')'
         Stmt.Block block = parseBlock();
 
         return new Decl.FuncDef(funcType, identifier, params, block);
@@ -254,7 +273,7 @@ public class Parser {
         match(TokenType.INT);
         match(TokenType.MAIN);
         match(TokenType.LPAREN);
-        match(TokenType.RPAREN);
+        consume(TokenType.RPAREN);
         Stmt.Block block = parseBlock();
         return new Decl.MainFuncDef(block);
     }
@@ -275,7 +294,7 @@ public class Parser {
         Token identifier = advance(); // 标识符
         boolean isArray = false;
         if (match(TokenType.LBRACKET)) {
-            match(TokenType.RBRACKET);
+            consume(TokenType.RBRACKET);
             isArray = true;
         }
         return new Decl.FuncFParam(btype, identifier, isArray);
@@ -340,12 +359,12 @@ public class Parser {
         }
         // break
         if (match(TokenType.BREAK)) {
-            match(TokenType.SEMI);
+            consume(TokenType.SEMI);
             return new Stmt.Break();
         }
         // continue
         if (match(TokenType.CONTINUE)) {
-            match(TokenType.SEMI);
+            consume(TokenType.SEMI);
             return new Stmt.Continue();
         }
         // return [Exp] ';'
@@ -354,7 +373,7 @@ public class Parser {
             if (!check(TokenType.SEMI)) {
                 exp = parseExp();
             }
-            match(TokenType.SEMI);
+            consume(TokenType.SEMI);
             return new Stmt.Return(exp);
         }
         // printf '(' FormatString { ',' Exp } ')' ';'
@@ -370,7 +389,7 @@ public class Parser {
                 LVal lval = parseLVal();
                 match(TokenType.ASSIGN);
                 Expr.Exp exp = parseExp();
-                match(TokenType.SEMI);
+                consume(TokenType.SEMI);
                 return new Stmt.Assignment(lval, exp);
             }
         }
@@ -380,7 +399,7 @@ public class Parser {
         if (!check(TokenType.SEMI)) {
             exp = parseExp();
         }
-        match(TokenType.SEMI);
+        consume(TokenType.SEMI);
         return new Stmt.ExprStmt(exp);
     }
 
@@ -423,7 +442,7 @@ public class Parser {
     private Stmt.If parseIf() {
         match(TokenType.LPAREN);
         Expr.Cond condition = parseCond();
-        match(TokenType.RPAREN);
+        consume(TokenType.RPAREN);
         Stmt thenStmt = parseStmt();
         Stmt elseStmt = null;
         if (match(TokenType.ELSE)) {
@@ -439,17 +458,17 @@ public class Parser {
         if (!check(TokenType.SEMI)) {
             init = parseForStmt();
         }
-        match(TokenType.SEMI);
+        consume(TokenType.SEMI);
         Expr.Cond condition = null;
         if (!check(TokenType.SEMI)) {
             condition = parseCond();
         }
-        match(TokenType.SEMI);
+        consume(TokenType.SEMI);
         Stmt.Forstmt updateStmt = null;
         if (!check(TokenType.RPAREN)) {
             updateStmt = parseForStmt();
         }
-        match(TokenType.RPAREN);
+        consume(TokenType.RPAREN);
         Stmt body = parseStmt();
         return new Stmt.For(init, condition, updateStmt, body);
     }
@@ -477,8 +496,8 @@ public class Parser {
         while (match(TokenType.COMMA)) {
             exps.add(parseExp());
         }
-        match(TokenType.RPAREN);
-        match(TokenType.SEMI);
+        consume(TokenType.RPAREN);
+        consume(TokenType.SEMI);
         return new Stmt.Printf(formatString, exps);
     }
 
@@ -590,7 +609,7 @@ public class Parser {
             if (!check(TokenType.RPAREN)) {
                 funcRParams = parseFuncRParams();
             }
-            match(TokenType.RPAREN);
+            consume(TokenType.RPAREN);
             return new Expr.UnaryExpFuncCall(funcName, funcRParams);
         }
 
@@ -620,7 +639,7 @@ public class Parser {
         // '(' Exp ')'
         if (match(TokenType.LPAREN)) {
             Expr.Exp exp = parseExp();
-            match(TokenType.RPAREN);
+            consume(TokenType.RPAREN);
             return new Expr.PrimaryExpParen(exp);
         }
 
@@ -641,7 +660,7 @@ public class Parser {
         Expr.Exp arrayIndex = null;
         if (match(TokenType.LBRACKET)) {
             arrayIndex = parseExp();
-            match(TokenType.RBRACKET);
+            consume(TokenType.RBRACKET);
         }
         return new Expr.LVal(identifier, arrayIndex);
     }
