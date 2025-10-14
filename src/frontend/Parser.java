@@ -257,7 +257,7 @@ public class Parser {
         match(TokenType.LPAREN); // '('
 
         Decl.FuncFParams params = null;
-        if (!check(TokenType.RPAREN)) {
+        if (!check(TokenType.RPAREN) && check(TokenType.INT)) {
             params = parseFuncFParams();
         }
 
@@ -605,7 +605,7 @@ public class Parser {
             Token funcName = advance(); // 标识符
             match(TokenType.LPAREN);
             Expr.FuncRParams funcRParams = null;
-            if (!check(TokenType.RPAREN)) {
+            if (!check(TokenType.RPAREN) && isExpStart()) {
                 funcRParams = parseFuncRParams();
             }
             consume(TokenType.RPAREN);
@@ -668,6 +668,16 @@ public class Parser {
     private Expr.Number parseNumber() {
         Token value = advance();
         return new Expr.Number(value);
+    }
+
+    private boolean isExpStart() {
+        TokenType type = peek().getType();
+        return type == TokenType.IDENTIFIER ||   // Ident
+                type == TokenType.INTCONST ||    // Number
+                type == TokenType.LPAREN ||       // '(' Exp ')'
+                type == TokenType.PLUS ||         // UnaryOp
+                type == TokenType.MINUS ||        // UnaryOp
+                type == TokenType.NOT;            // UnaryOp
     }
 
 
