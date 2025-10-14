@@ -11,7 +11,7 @@ public abstract class Stmt {
         R visitAssignment(Assignment assignment);
         R visitExprStmt(ExprStmt exprStmt);
         R visitIfStmt(If ifStmt);
-        R visitForStmt(For forStmt);
+        R visitFor(For forStmt);
         R visitForstmt(Forstmt forstmt);
         R visitBreakStmt(Break breakStmt);
         R visitContinueStmt(Continue continueStmt);
@@ -99,7 +99,7 @@ public abstract class Stmt {
 
         @Override
         <R> R accept(Visitor<R> visitor) {
-            return visitor.visitForStmt(this);
+            return visitor.visitFor(this);
         }
     }
 

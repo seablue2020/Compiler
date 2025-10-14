@@ -133,7 +133,7 @@ public class Parser {
     // ==================== 声明 ====================
     // Decl → ConstDecl | VarDecl
     private Decl parseDecl() {
-        if (check(TokenType.CONST)) {
+        if (match(TokenType.CONST)) {
             return parseConstDecl();
         } else {
             return parseVarDecl();
@@ -589,7 +589,7 @@ public class Parser {
         }
 
         // Number
-        if (match(TokenType.INTCONST)) {
+        if (check(TokenType.INTCONST)) {
             Expr.Number number = parseNumber();
             return new Expr.PrimaryExpNumber(number);
         }

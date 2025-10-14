@@ -17,10 +17,16 @@ public class AstPrinter implements
         this.writer = new PrintWriter(new FileWriter(outputPath));
     }
 
+    // CompUnit -> {Decl} {FuncDef} MainFuncDef
     public void print(CompUnit compUnit) {
-        // 遍历所有声明并打印
+        // 遍历所有全局常量和变量声明并打印
         for (Decl decl : compUnit.decls) {
             decl.accept(this);
+        }
+
+        // 遍历所有函数定义并打印
+        for (Decl.FuncDef funcDef : compUnit.funcDefs) {
+            funcDef.accept(this);
         }
 
         // 输出主函数
@@ -60,27 +66,7 @@ public class AstPrinter implements
 
     @Override
     public Void visitStmt(Stmt stmt) {
-        if (stmt instanceof Stmt.Block) {
-            visitBlock((Stmt.Block) stmt);
-        } else if (stmt instanceof Stmt.Assignment) {
-            visitAssignment((Stmt.Assignment) stmt);
-        } else if (stmt instanceof Stmt.ExprStmt) {
-            visitExprStmt((Stmt.ExprStmt) stmt);
-        } else if (stmt instanceof Stmt.If) {
-            visitIfStmt((Stmt.If) stmt);
-        } else if (stmt instanceof Stmt.For) {
-            visitForStmt((Stmt.For) stmt);
-        } else if (stmt instanceof Stmt.Forstmt) {
-            visitForstmt((Stmt.Forstmt) stmt);
-        } else if (stmt instanceof Stmt.Break) {
-            visitBreakStmt((Stmt.Break) stmt);
-        } else if (stmt instanceof Stmt.Continue) {
-            visitContinueStmt((Stmt.Continue) stmt);
-        } else if (stmt instanceof Stmt.Return) {
-            visitReturnStmt((Stmt.Return) stmt);
-        } else if (stmt instanceof Stmt.Printf) {
-            visitPrintfStmt((Stmt.Printf) stmt);
-        }
+        stmt.accept(this);
         printGrammer("Stmt");
         return null;
     }
@@ -92,9 +78,13 @@ public class AstPrinter implements
         printToken(TokenType.INT);
 
         // 遍历常量定义
-        for (Decl.ConstDef constDef : decl.constDefs) {
-            visitConstDef(constDef);
+        for (int i = 0; i < decl.constDefs.size(); i++) {
+            if (i > 0) {
+                printToken(TokenType.COMMA);
+            }
+            decl.constDefs.get(i).accept(this);
         }
+
         printToken(TokenType.SEMI);
         printGrammer("ConstDecl");
         return null;
@@ -102,7 +92,7 @@ public class AstPrinter implements
 
     @Override
     public Void visitConstDef(Decl.ConstDef constDef) {
-        writer.println(constDef.identifier.getContent());
+        printToken(constDef.identifier);
         if (constDef.arraySize != null) {
             printToken(TokenType.LBRACKET);
             constDef.arraySize.accept(this);
@@ -115,6 +105,24 @@ public class AstPrinter implements
     }
 
     @Override
+    public Void visitConstInitVal(Expr.ConstInitVal expr) {
+        if (expr.arrayValues != null) {
+            printToken(TokenType.LBRACE);
+            for (int i = 0; i < expr.arrayValues.size(); i++) {
+                if (i > 0) {
+                    printToken(TokenType.COMMA);
+                }
+                expr.arrayValues.get(i).accept(this);
+            }
+            printToken(TokenType.RBRACE);
+        } else {
+            expr.singleValue.accept(this);
+        }
+        printGrammer("ConstInitVal");
+        return null;
+    }
+
+    @Override
     public Void visitVarDecl(Decl.VarDecl decl) {
         if (decl.isStatic) {
             printToken(TokenType.STATIC);
@@ -122,14 +130,19 @@ public class AstPrinter implements
         printToken(TokenType.INT);
 
         // 遍历变量定义
-        for (Decl.VarDef varDef : decl.varDefs) {
-            visitVarDef(varDef);
+        for (int i = 0; i < decl.varDefs.size(); i++) {
+            if (i > 0) {
+                printToken(TokenType.COMMA);
+            }
+            decl.varDefs.get(i).accept(this);
         }
+
         printToken(TokenType.SEMI);
         printGrammer("VarDecl");
         return null;
     }
 
+    // VarDef → Ident [ '[' ConstExp ']' ] | Ident [ '[' ConstExp ']' ] '=' InitVal
     @Override
     public Void visitVarDef(Decl.VarDef varDef) {
         printToken(varDef.identifier);
@@ -147,8 +160,27 @@ public class AstPrinter implements
     }
 
     @Override
+    public Void visitInitVal(Expr.InitVal expr) {
+        if (expr.arrayValues != null) {
+            printToken(TokenType.LBRACE);
+            for (int i = 0; i < expr.arrayValues.size(); i++) {
+                if (i > 0) {
+                    printToken(TokenType.COMMA);
+                }
+                expr.arrayValues.get(i).accept(this);
+            }
+            printToken(TokenType.RBRACE);
+        } else {
+            expr.singleValue.accept(this);
+        }
+        printGrammer("InitVal");
+        return null;
+    }
+
+    @Override
     public Void visitFuncDef(Decl.FuncDef funcDef) {
         printToken(funcDef.funcType);
+        printGrammer("FuncType");
         printToken(funcDef.identifier);
         printToken(TokenType.LPAREN);
         if (funcDef.funcFParams != null) {
@@ -213,7 +245,6 @@ public class AstPrinter implements
         printToken(TokenType.ASSIGN);
         stmt.exp.accept(this);
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -223,7 +254,6 @@ public class AstPrinter implements
             stmt.exp.accept(this);
         }
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -238,12 +268,11 @@ public class AstPrinter implements
             printToken(TokenType.ELSE);
             visitStmt(stmt.elseStmt);
         }
-        printGrammer("Stmt");
         return null;
     }
 
     @Override
-    public Void visitForStmt(Stmt.For stmt) {
+    public Void visitFor(Stmt.For stmt) {
         printToken(TokenType.FOR);
         printToken(TokenType.LPAREN);
         if (stmt.initStmt != null) {
@@ -259,7 +288,6 @@ public class AstPrinter implements
         }
         printToken(TokenType.RPAREN);
         visitStmt(stmt.body);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -281,7 +309,6 @@ public class AstPrinter implements
     public Void visitBreakStmt(Stmt.Break stmt) {
         printToken(TokenType.BREAK);
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -289,7 +316,6 @@ public class AstPrinter implements
     public Void visitContinueStmt(Stmt.Continue stmt) {
         printToken(TokenType.CONTINUE);
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -300,7 +326,6 @@ public class AstPrinter implements
             stmt.returnExp.accept(this);
         }
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -308,14 +333,13 @@ public class AstPrinter implements
     public Void visitPrintfStmt(Stmt.Printf stmt) {
         printToken(TokenType.PRINTF);
         printToken(TokenType.LPAREN);
-        writer.println(stmt.formatString.getContent());
+        writer.println(stmt.formatString);
         for (Expr.Exp arg : stmt.args) {
             printToken(TokenType.COMMA);
             arg.accept(this);
         }
         printToken(TokenType.RPAREN);
         printToken(TokenType.SEMI);
-        printGrammer("Stmt");
         return null;
     }
 
@@ -343,73 +367,79 @@ public class AstPrinter implements
 
     @Override
     public Void visitLOrExp(Expr.LOrExp expr) {
-        for (int i = 0; i < expr.landExps.size(); i++) {
-            if (i > 0) {
-                printToken(TokenType.OR);
-            }
-            expr.landExps.get(i).accept(this);
-        }
+        expr.landExps.get(0).accept(this);
         printGrammer("LOrExp");
+
+        for (int i = 1; i < expr.landExps.size(); i++) {
+            printToken(TokenType.OR);
+            expr.landExps.get(i).accept(this);
+            printGrammer("LOrExp");
+        }
         return null;
     }
 
     @Override
     public Void visitLAndExp(Expr.LAndExp expr) {
-        for (int i = 0; i < expr.eqExps.size(); i++) {
-            if (i > 0) {
-                printToken(TokenType.AND);
-            }
-            expr.eqExps.get(i).accept(this);
-        }
+        expr.eqExps.get(0).accept(this);
         printGrammer("LAndExp");
+
+        for (int i = 1; i < expr.eqExps.size(); i++) {
+            printToken(TokenType.AND);
+            expr.eqExps.get(i).accept(this);
+            printGrammer("LAndExp");
+        }
         return null;
     }
 
     @Override
     public Void visitEqExp(Expr.EqExp expr) {
-        for (int i = 0; i < expr.relExps.size(); i++) {
-            if (i > 0) {
-                printToken(expr.operators.get(i - 1));
-            }
-            expr.relExps.get(i).accept(this);
-        }
+        expr.relExps.get(0).accept(this);
         printGrammer("EqExp");
+
+        for (int i = 1; i < expr.relExps.size(); i++) {
+            printToken(expr.operators.get(i - 1));
+            expr.relExps.get(i).accept(this);
+            printGrammer("EqExp");
+        }
         return null;
     }
 
     @Override
     public Void visitRelExp(Expr.RelExp expr) {
-        for (int i = 0; i < expr.addExps.size(); i++) {
-            if (i > 0) {
-                printToken(expr.operators.get(i - 1));
-            }
-            expr.addExps.get(i).accept(this);
-        }
+        expr.addExps.get(0).accept(this);
         printGrammer("RelExp");
+
+        for (int i = 1; i < expr.addExps.size(); i++) {
+            printToken(expr.operators.get(i - 1));
+            expr.addExps.get(i).accept(this);
+            printGrammer("RelExp");
+        }
         return null;
     }
 
     @Override
     public Void visitAddExp(Expr.AddExp expr) {
-        for (int i = 0; i < expr.mulExps.size(); i++) {
-            if (i > 0) {
-                printToken(expr.operators.get(i - 1));
-            }
-            expr.mulExps.get(i).accept(this);
-        }
+        expr.mulExps.get(0).accept(this);
         printGrammer("AddExp");
+
+        for (int i = 1; i < expr.mulExps.size(); i++) {
+            printToken(expr.operators.get(i - 1));
+            expr.mulExps.get(i).accept(this);
+            printGrammer("AddExp");
+        }
         return null;
     }
 
     @Override
     public Void visitMulExp(Expr.MulExp expr) {
-        for (int i = 0; i < expr.unaryExps.size(); i++) {
-            if (i > 0) {
-                printToken(expr.operators.get(i - 1));
-            }
-            expr.unaryExps.get(i).accept(this);
-        }
+        expr.unaryExps.get(0).accept(this);
         printGrammer("MulExp");
+
+        for (int i = 1; i < expr.unaryExps.size(); i++) {
+            printToken(expr.operators.get(i - 1));  // 打印 '*', '/', '%'
+            expr.unaryExps.get(i).accept(this);
+            printGrammer("MulExp");  // 每次添加新的操作，都输出一次 MulExp
+        }
         return null;
     }
 
@@ -498,42 +528,6 @@ public class AstPrinter implements
             expr.params.get(i).accept(this);
         }
         printGrammer("FuncRParams");
-        return null;
-    }
-
-    @Override
-    public Void visitConstInitVal(Expr.ConstInitVal expr) {
-        if (expr.arrayValues != null) {
-            printToken(TokenType.LBRACE);
-            for (int i = 0; i < expr.arrayValues.size(); i++) {
-                if (i > 0) {
-                    printToken(TokenType.COMMA);
-                }
-                expr.arrayValues.get(i).accept(this);
-            }
-            printToken(TokenType.RBRACE);
-        } else {
-            expr.singleValue.accept(this);
-        }
-        printGrammer("ConstInitVal");
-        return null;
-    }
-
-    @Override
-    public Void visitInitVal(Expr.InitVal expr) {
-        if (expr.arrayValues != null) {
-            printToken(TokenType.LBRACE);
-            for (int i = 0; i < expr.arrayValues.size(); i++) {
-                if (i > 0) {
-                    printToken(TokenType.COMMA);
-                }
-                expr.arrayValues.get(i).accept(this);
-            }
-            printToken(TokenType.RBRACE);
-        } else {
-            expr.singleValue.accept(this);
-        }
-        printGrammer("InitVal");
         return null;
     }
 
