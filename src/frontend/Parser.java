@@ -362,10 +362,11 @@ public class Parser {
             return parsePrintfStmt();
         }
 
-        // 赋值语句或者表达式语句
+        // 尝试区分赋值语句和表达式语句
         // LVal '=' Exp ';' | [Exp] ';'
         if (check(TokenType.IDENTIFIER)) {
-            if (checkNext(TokenType.ASSIGN)) {
+            // 向前看，判断是否是赋值语句的模式
+            if (isAssignmentStmt()) {
                 LVal lval = parseLVal();
                 match(TokenType.ASSIGN);
                 Expr.Exp exp = parseExp();
@@ -381,6 +382,41 @@ public class Parser {
         }
         match(TokenType.SEMI);
         return new Stmt.ExprStmt(exp);
+    }
+
+    // 辅助方法：判断是否是赋值语句
+    private boolean isAssignmentStmt() {
+        int lookahead = current;
+
+        // 跳过 Ident
+        if (lookahead < tokens.size()
+                && tokens.get(lookahead).getType() == TokenType.IDENTIFIER) {
+            lookahead++;
+
+            // 检查是否有数组下标 '[' Exp ']'
+            if (lookahead < tokens.size()
+                    && tokens.get(lookahead).getType() == TokenType.LBRACKET) {
+                lookahead++;
+                // 需要跳过整个表达式，找到匹配的 ']'
+                int bracketDepth = 1;
+                while (lookahead < tokens.size() && bracketDepth > 0) {
+                    if (tokens.get(lookahead).getType() == TokenType.LBRACKET) {
+                        bracketDepth++;
+                    } else if (tokens.get(lookahead).getType() == TokenType.RBRACKET) {
+                        bracketDepth--;
+                    }
+                    lookahead++;
+                }
+            }
+
+            // 检查下一个 token 是否是 '='
+            if (lookahead < tokens.size()
+                    && tokens.get(lookahead).getType() == TokenType.ASSIGN) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // 'if' '(' Cond ')' Stmt [ 'else' Stmt ]
