@@ -23,7 +23,6 @@ import java.util.List;
 public class Parser {
     private final List<Token> tokens;
     private int current = 0;
-    private static ErrorRecorder errorRecorder;
 
     public Parser(List<Token> tokens) {
         this.tokens = tokens;
@@ -85,10 +84,10 @@ public class Parser {
             advance();
         } else {
             switch (type) {
-                case SEMI -> errorRecorder.addError(new Error(ErrorType.MISS_SEIMICON, previous().getLineNumber()));
-                case RPAREN -> errorRecorder.addError(new Error(ErrorType.MISS_RPARENT, previous().getLineNumber()));
-                case RBRACKET -> errorRecorder.addError(new Error(ErrorType.MISS_RBRACK, previous().getLineNumber()));
-                default -> errorRecorder.addError(new Error(ErrorType.UNKNOWN, previous().getLineNumber()));
+                case SEMI -> ErrorRecorder.addError(new Error(ErrorType.MISS_SEIMICON, previous().getLineNumber()));
+                case RPAREN -> ErrorRecorder.addError(new Error(ErrorType.MISS_RPARENT, previous().getLineNumber()));
+                case RBRACKET -> ErrorRecorder.addError(new Error(ErrorType.MISS_RBRACK, previous().getLineNumber()));
+                default -> ErrorRecorder.addError(new Error(ErrorType.UNKNOWN, previous().getLineNumber()));
             }
         }
     }

@@ -19,7 +19,6 @@ public class Lexer {
 
     private static BufferedReader reader =
             new BufferedReader(new InputStreamReader(System.in));
-    private static ErrorRecorder errorRecorder;
 
     private static int lastChar = ' ';
     private static int lineNumber = 0;
@@ -170,7 +169,7 @@ public class Lexer {
                 lastChar = reader.read();
                 return new Token(TokenType.AND, "&&", lineNumber);
             } else {
-                errorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
+                ErrorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
                 return new Token(TokenType.AND, "&&", lineNumber);
             }
         }
@@ -181,7 +180,7 @@ public class Lexer {
                 lastChar = reader.read();
                 return new Token(TokenType.OR, "||", lineNumber);
             } else {
-                errorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
+                ErrorRecorder.addError(new Error(ErrorType.ILLEGAL_CHAR, lineNumber));
                 return new Token(TokenType.OR, "||", lineNumber);
             }
         }
