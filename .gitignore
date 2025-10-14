@@ -1,0 +1,16 @@
+# Compiled class files
+bin/
+*.class
+
+# Generated output files
+parser.txt
+error.txt
+testfile.txt
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
