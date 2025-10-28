@@ -13,9 +13,11 @@ public class SymbolTable {
     private final Map<String, Symbol> symbolTable = new HashMap<>();
     private final List<Symbol> symbolList = new ArrayList<>(); // Maintain insertion order
     private final SymbolTable parent;
+    private final int scopeId; // The ID of this scope
 
-    public SymbolTable(SymbolTable parent) {
+    public SymbolTable(SymbolTable parent, int scopeId) {
         this.parent = parent;
+        this.scopeId = scopeId;
     }
 
     public void define(Symbol symbol, int line) {
@@ -26,6 +28,12 @@ public class SymbolTable {
             symbolTable.put(symbol.getName(), symbol);
             symbolList.add(symbol);
         }
+    }
+    
+    // Define without adding to output list (for built-in functions)
+    public void defineBuiltin(Symbol symbol) {
+        symbolTable.put(symbol.getName(), symbol);
+        // Don't add to symbolList
     }
 
     // 向上查找符号
@@ -42,5 +50,9 @@ public class SymbolTable {
     
     public List<Symbol> getSymbolList() {
         return symbolList;
+    }
+    
+    public int getScopeId() {
+        return scopeId;
     }
 }

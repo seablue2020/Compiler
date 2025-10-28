@@ -49,50 +49,15 @@ public class Compiler {
                 System.err.println("Parse error: " + e.getMessage());
             }
 
-            // Step 3: Run semantic analysis if parsing succeeded and no errors so far
-            if (!ErrorRecorder.hasErrors() && compUnit != null) {
-                SemanticAnalyzer analyzer = new SemanticAnalyzer();
+            // Step 3: Run semantic analysis if parsing succeeded
+            SemanticAnalyzer analyzer = null;
+            if (compUnit != null) {
+                analyzer = new SemanticAnalyzer();
                 analyzer.analyze(compUnit);
-                
-                // Step 4: Check if there were any semantic errors
-                if (ErrorRecorder.hasErrors()) {
-                    // Write errors to error.txt
-                    FileWriter errorWriter = new FileWriter("error.txt");
-                    List<Error> errors = ErrorRecorder.getErrors();
-                    for (Error error : errors) {
-                        errorWriter.write(error.toString() + "\n");
-                    }
-                    errorWriter.close();
-                    
-                    // Create empty parser.txt and symbol.txt
-                    FileWriter parserWriter = new FileWriter("parser.txt");
-                    parserWriter.close();
-                    
-                    if (ENABLE_SEMANTIC_OUTPUT) {
-                        FileWriter symbolWriter = new FileWriter("symbol.txt");
-                        symbolWriter.close();
-                    }
-                } else {
-                    // No errors - write symbol table and AST
-                    if (ENABLE_SEMANTIC_OUTPUT) {
-                        FileWriter symbolWriter = new FileWriter("symbol.txt");
-                        List<Symbol> symbols = analyzer.getAllSymbols();
-                        for (Symbol symbol : symbols) {
-                            symbolWriter.write(symbol.toString() + "\n");
-                        }
-                        symbolWriter.close();
-                    }
-                    
-                    // Write AST to parser.txt
-                    AstPrinter printer = new AstPrinter("parser.txt");
-                    printer.print(compUnit);
-                    printer.close();
-                    
-                    // Create empty error.txt
-                    FileWriter errorWriter = new FileWriter("error.txt");
-                    errorWriter.close();
-                }
-            } else if (ErrorRecorder.hasErrors()) {
+            }
+            
+            // Step 4: Check if there were any errors (parser or semantic)
+            if (ErrorRecorder.hasErrors()) {
                 // Write errors to error.txt
                 FileWriter errorWriter = new FileWriter("error.txt");
                 List<Error> errors = ErrorRecorder.getErrors();
@@ -101,7 +66,7 @@ public class Compiler {
                 }
                 errorWriter.close();
                 
-                // Create empty parser.txt
+                // Create empty parser.txt and symbol.txt
                 FileWriter parserWriter = new FileWriter("parser.txt");
                 parserWriter.close();
                 
@@ -110,17 +75,29 @@ public class Compiler {
                     symbolWriter.close();
                 }
             } else {
-                // No compUnit but no errors (shouldn't happen)
-                FileWriter errorWriter = new FileWriter("error.txt");
-                errorWriter.close();
-                
-                FileWriter parserWriter = new FileWriter("parser.txt");
-                parserWriter.close();
-                
-                if (ENABLE_SEMANTIC_OUTPUT) {
+                // No errors - write symbol table and AST
+                if (ENABLE_SEMANTIC_OUTPUT && analyzer != null) {
                     FileWriter symbolWriter = new FileWriter("symbol.txt");
+                    List<Symbol> symbols = analyzer.getAllSymbols();
+                    for (Symbol symbol : symbols) {
+                        symbolWriter.write(symbol.toString() + "\n");
+                    }
                     symbolWriter.close();
                 }
+                
+                // Write AST to parser.txt
+                if (compUnit != null) {
+                    AstPrinter printer = new AstPrinter("parser.txt");
+                    printer.print(compUnit);
+                    printer.close();
+                } else {
+                    FileWriter parserWriter = new FileWriter("parser.txt");
+                    parserWriter.close();
+                }
+                
+                // Create empty error.txt
+                FileWriter errorWriter = new FileWriter("error.txt");
+                errorWriter.close();
             }
 
         } catch (IOException e) {

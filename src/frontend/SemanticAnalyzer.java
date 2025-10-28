@@ -21,9 +21,9 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
         // Enter global scope
         symbolTableStack.enterScope();
         
-        // Add built-in functions
-        symbolTableStack.define("getint", SymbolType.INT_FUNCTION, new ArrayList<>(), 0);
-        symbolTableStack.define("getchar", SymbolType.INT_FUNCTION, new ArrayList<>(), 0);
+        // Add built-in functions (not in output)
+        symbolTableStack.defineBuiltin("getint", SymbolType.INT_FUNCTION, new ArrayList<>());
+        symbolTableStack.defineBuiltin("getchar", SymbolType.INT_FUNCTION, new ArrayList<>());
         
         // Analyze global declarations
         for (Decl decl : compUnit.decls) {
@@ -134,9 +134,9 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
             funcDef.funcFParams.accept(this);
         }
         
-        // Analyze function body
+        // Analyze function body - but don't let the block create a new scope
         if (funcDef.funcBody != null) {
-            funcDef.funcBody.accept(this);
+            visitFunctionBodyBlock(funcDef.funcBody);
         }
         
         // Check for missing return in int functions (error g applies to main only)
@@ -146,6 +146,17 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
         currentFuncReturnType = null;
         
         return null;
+    }
+    
+    // Special handler for function body blocks - doesn't create a new scope
+    private void visitFunctionBodyBlock(Stmt.Block block) {
+        for (BlockItem item : block.items) {
+            if (item.isDecl()) {
+                item.getDecl().accept(this);
+            } else if (item.isStmt()) {
+                item.getStmt().accept(this);
+            }
+        }
     }
 
     @Override
@@ -172,9 +183,9 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
         // Enter main function scope
         symbolTableStack.enterScope();
         
-        // Analyze main body
+        // Analyze main body - but don't let the block create a new scope
         if (mainFuncDef.funcBody != null) {
-            mainFuncDef.funcBody.accept(this);
+            visitFunctionBodyBlock(mainFuncDef.funcBody);
         }
         
         // Check for missing return statement (error g)
