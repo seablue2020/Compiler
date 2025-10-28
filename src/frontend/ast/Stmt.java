@@ -24,9 +24,13 @@ public abstract class Stmt {
     // Block → '{' { BlockItem } '}'
     public static class Block extends Stmt {
         public final List<BlockItem> items;
-        public Block(List<BlockItem> items) {
+        public final Token rightBrace; // The closing '}' token
+        
+        public Block(List<BlockItem> items, Token rightBrace) {
             this.items = items;
+            this.rightBrace = rightBrace;
         }
+        
         @Override
         public <R> R accept(Visitor<R> visitor) {
             return visitor.visitBlock(this);
@@ -120,6 +124,12 @@ public abstract class Stmt {
     }
 
     public static class Break extends Stmt {
+        public final Token breakToken; // The 'break' keyword token
+        
+        public Break(Token breakToken) {
+            this.breakToken = breakToken;
+        }
+        
         @Override
         public <R> R accept(Visitor<R> visitor) {
             return visitor.visitBreakStmt(this);
@@ -127,6 +137,12 @@ public abstract class Stmt {
     }
 
     public static class Continue extends Stmt {
+        public final Token continueToken; // The 'continue' keyword token
+        
+        public Continue(Token continueToken) {
+            this.continueToken = continueToken;
+        }
+        
         @Override
         public <R> R accept(Visitor<R> visitor) {
             return visitor.visitContinueStmt(this);
@@ -135,9 +151,13 @@ public abstract class Stmt {
 
     public static class Return extends Stmt {
         public final Expr.Exp returnExp; // 可以为 null
-        public Return(Expr.Exp returnExp) {
+        public final Token returnToken; // The 'return' keyword token
+        
+        public Return(Expr.Exp returnExp, Token returnToken) {
             this.returnExp = returnExp;
+            this.returnToken = returnToken;
         }
+        
         @Override
         public <R> R accept(Visitor<R> visitor) {
             return visitor.visitReturnStmt(this);

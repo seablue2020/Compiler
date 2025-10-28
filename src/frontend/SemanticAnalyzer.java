@@ -216,9 +216,9 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
     }
     
     private int getLastLineNumber(Stmt.Block block) {
-        // Return the line number of the closing brace
-        // This would need to be tracked in the Block AST node
-        // For now, return a default
+        if (block != null && block.rightBrace != null) {
+            return block.rightBrace.getLineNumber();
+        }
         return 1;
     }
 
@@ -332,9 +332,8 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
     public Void visitBreakStmt(Stmt.Break breakStmt) {
         // Check if break is inside a loop (error m)
         if (loopDepth == 0) {
-            // Need to get line number from the break token
-            // This would need to be added to the AST node
-            // ErrorRecorder.addError(new Error(ErrorType.BREAK_CONTINUE_OUTSIDE_LOOP, line));
+            int line = breakStmt.breakToken.getLineNumber();
+            ErrorRecorder.addError(new Error(ErrorType.BREAK_CONTINUE_OUTSIDE_LOOP, line));
         }
         return null;
     }
@@ -343,21 +342,20 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
     public Void visitContinueStmt(Stmt.Continue continueStmt) {
         // Check if continue is inside a loop (error m)
         if (loopDepth == 0) {
-            // Need to get line number from the continue token
-            // This would need to be added to the AST node
-            // ErrorRecorder.addError(new Error(ErrorType.BREAK_CONTINUE_OUTSIDE_LOOP, line));
+            int line = continueStmt.continueToken.getLineNumber();
+            ErrorRecorder.addError(new Error(ErrorType.BREAK_CONTINUE_OUTSIDE_LOOP, line));
         }
         return null;
     }
 
     @Override
     public Void visitReturnStmt(Stmt.Return returnStmt) {
+        int line = returnStmt.returnToken.getLineNumber();
+        
         // Check return type matches function (error f)
         if (currentFuncReturnType == SymbolType.VOID_FUNCTION && returnStmt.returnExp != null) {
-            // void function returning a value
-            // ErrorRecorder.addError(new Error(ErrorType.RETURN_TYPE_MISMATCH, line));
-        } else if (currentFuncReturnType == SymbolType.INT_FUNCTION && returnStmt.returnExp == null) {
-            // int function returning void (not in our scope)
+            // void function returning a value (error f)
+            ErrorRecorder.addError(new Error(ErrorType.RETURN_TYPE_MISMATCH, line));
         }
         
         if (returnStmt.returnExp != null) {
@@ -474,8 +472,7 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
         Symbol symbol = symbolTableStack.resolve(funcName);
         
         if (symbol == null) {
-            // Function undefined
-            // ErrorRecorder.addError(new Error(ErrorType.NAME_UNDEFINE, line));
+            // Function undefined (not our responsibility)
             return SymbolType.UNDEFINED;
         }
         
@@ -486,16 +483,30 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
                          expr.funcRParams.params.size() : 0;
         
         if (expectedCount != actualCount) {
-            // ErrorRecorder.addError(new Error(ErrorType.FUNC_PARAM_NUM_MISMATCH, line));
+            // Parameter count mismatch (error d - not our responsibility)
         } else if (expr.funcRParams != null && expectedParams != null) {
-            // Check parameter types
+            // Check parameter types (error e)
             for (int i = 0; i < expectedParams.size(); i++) {
                 Symbol expectedParam = expectedParams.get(i);
                 Expr.Exp actualArg = expr.funcRParams.params.get(i);
                 
+                // Get the type of the actual argument
+                SymbolType actualType = actualArg.accept(this);
+                SymbolType expectedType = expectedParam.getType();
+                
                 // Check if expected is array but actual is not (or vice versa)
-                // This would require type checking on the actual argument
-                // For now, we'll do basic checks
+                boolean expectedIsArray = (expectedType == SymbolType.INT_ARRAY || 
+                                          expectedType == SymbolType.CONST_INT_ARRAY ||
+                                          expectedType == SymbolType.STATIC_INT_ARRAY);
+                boolean actualIsArray = (actualType == SymbolType.INT_ARRAY || 
+                                        actualType == SymbolType.CONST_INT_ARRAY ||
+                                        actualType == SymbolType.STATIC_INT_ARRAY);
+                
+                if (expectedIsArray != actualIsArray) {
+                    // Type mismatch (error e)
+                    ErrorRecorder.addError(new Error(ErrorType.FUNC_PARAM_TYPE_MISMATCH, line));
+                    break; // Only report one error per function call
+                }
             }
         }
         
@@ -541,9 +552,26 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
         }
         
         if (expr.arrayIndex != null) {
+            // Accessing array element - evaluate the index
             expr.arrayIndex.accept(this);
+            
+            // If we're indexing an array, the result is a scalar int
+            SymbolType symbolType = symbol.getType();
+            if (symbolType == SymbolType.INT_ARRAY || 
+                symbolType == SymbolType.CONST_INT_ARRAY ||
+                symbolType == SymbolType.STATIC_INT_ARRAY) {
+                // Array element access returns INT
+                if (symbolType == SymbolType.CONST_INT_ARRAY) {
+                    return SymbolType.CONST_INT;
+                } else if (symbolType == SymbolType.STATIC_INT_ARRAY) {
+                    return SymbolType.STATIC_INT;
+                } else {
+                    return SymbolType.INT;
+                }
+            }
         }
         
+        // Return the symbol's type
         return symbol.getType();
     }
 
