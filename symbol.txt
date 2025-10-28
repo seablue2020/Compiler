@@ -1,0 +1,10 @@
+1 MAX ConstInt
+1 global Int
+1 testVoid VoidFunc
+1 testArray IntFunc
+3 arr IntArray
+4 local ConstInt
+4 numbers IntArray
+4 val Int
+4 i Int
+5 nested Int
