@@ -17,6 +17,29 @@ public interface BlockItem {
     static BlockItem fromStmt(Stmt stmt) {
         return new StmtBlockItem(stmt);
     }
+    
+    // Add helper methods for semantic analyzer
+    default boolean isDecl() {
+        return this instanceof DeclBlockItem;
+    }
+    
+    default boolean isStmt() {
+        return this instanceof StmtBlockItem;
+    }
+    
+    default Decl getDecl() {
+        if (this instanceof DeclBlockItem) {
+            return ((DeclBlockItem)this).decl;
+        }
+        return null;
+    }
+    
+    default Stmt getStmt() {
+        if (this instanceof StmtBlockItem) {
+            return ((StmtBlockItem)this).stmt;
+        }
+        return null;
+    }
 }
 
 interface BlockItemVisitor<R> {
@@ -25,7 +48,7 @@ interface BlockItemVisitor<R> {
 }
 
 class DeclBlockItem implements BlockItem {
-    final Decl decl;
+    public final Decl decl;
 
     public DeclBlockItem(Decl decl) {
         this.decl = decl;
@@ -38,7 +61,7 @@ class DeclBlockItem implements BlockItem {
 }
 
 class StmtBlockItem implements BlockItem {
-    final Stmt stmt;
+    public final Stmt stmt;
 
     public StmtBlockItem(Stmt stmt) {
         this.stmt = stmt;

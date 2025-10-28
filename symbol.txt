@@ -1,0 +1,9 @@
+1 getint IntFunc
+1 getchar IntFunc
+1 year ConstInt
+1 month ConstInt
+1 day Int
+1 getDay IntFunc
+3 strlen IntFunc
+3 day StaticInt
+8 length Int

@@ -10,8 +10,8 @@ public enum SymbolType {
     STATIC_INT("StaticInt"),
     STATIC_INT_ARRAY("StaticIntArray"),
 
-    VOID_FUNCTION("VoidFunction"),
-    INT_FUNCTION("IntFunction"),
+    VOID_FUNCTION("VoidFunc"),
+    INT_FUNCTION("IntFunc"),
 
     UNDEFINED("Undefined")
     ;
@@ -19,5 +19,10 @@ public enum SymbolType {
     private final String symbolname;
     SymbolType(String symbolName) {
         this.symbolname = symbolName;
+    }
+    
+    @Override
+    public String toString() {
+        return symbolname;
     }
 }

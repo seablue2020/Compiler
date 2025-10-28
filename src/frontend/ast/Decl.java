@@ -4,7 +4,7 @@ import frontend.Token;
 import java.util.List;
 
 public abstract class Decl {
-    interface Visitor<R> {
+    public interface Visitor<R> {
         R visitConstDecl(ConstDecl constDecl);
         R visitConstDef(ConstDef constDef);
         R visitVarDecl(VarDecl varDecl);
@@ -15,13 +15,13 @@ public abstract class Decl {
         R visitMainFuncDef(MainFuncDef mainFuncDef);
     }
 
-    abstract <R> R accept(Visitor<R> visitor);
+    public abstract <R> R accept(Visitor<R> visitor);
 
     // ========== 常量声明 ==========
     // ConstDecl → 'const' BType ConstDef { ',' ConstDef } ';'
     public static class ConstDecl extends Decl {
-        final Token btype;  // 'int'
-        final List<ConstDef> constDefs;
+        public final Token btype;  // 'int'
+        public final List<ConstDef> constDefs;
 
         public ConstDecl(Token btype, List<ConstDef> constDefs) {
             this.btype = btype;
@@ -29,7 +29,7 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitConstDecl(this);
         }
 
@@ -37,9 +37,9 @@ public abstract class Decl {
 
     // ConstDef → Ident [ '[' ConstExp ']' ] '=' ConstInitVal
     public static class ConstDef extends Decl {
-        final Token identifier;  // 标识符
-        final Expr.ConstExp arraySize;  // 数组大小，可以为 null
-        final Expr.ConstInitVal constInitVal;  // 常量初始化值
+        public final Token identifier;  // 标识符
+        public final Expr.ConstExp arraySize;  // 数组大小，可以为 null
+        public final Expr.ConstInitVal constInitVal;  // 常量初始化值
 
         public ConstDef(Token identifier, Expr.ConstExp arraySize, Expr.ConstInitVal constInitVal) {
             this.identifier = identifier;
@@ -48,7 +48,7 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitConstDef(this);
         }
     }
@@ -56,9 +56,9 @@ public abstract class Decl {
     // ========== 变量声明 ==========
     // VarDecl → [ 'static' ] BType VarDef { ',' VarDef } ';'
     public static class VarDecl extends Decl {
-        final boolean isStatic; // 是否为 static
-        final Token btype;  // 'int'
-        final List<VarDef> varDefs;
+        public final boolean isStatic; // 是否为 static
+        public final Token btype;  // 'int'
+        public final List<VarDef> varDefs;
 
         public VarDecl(boolean isStatic, Token btype, List<VarDef> varDefs) {
             this.isStatic = isStatic;
@@ -67,16 +67,16 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitVarDecl(this);
         }
     }
 
     // VarDef → Ident [ '[' ConstExp ']' ] | Ident [ '[' ConstExp ']' ] '=' InitVal
     public static class VarDef extends Decl {
-        final Token identifier;  // 标识符
-        final Expr.ConstExp arraySize;  // 数组大小，可以为 null
-        final Expr.InitVal initVal;  // 变量初始化值，可以为 null
+        public final Token identifier;  // 标识符
+        public final Expr.ConstExp arraySize;  // 数组大小，可以为 null
+        public final Expr.InitVal initVal;  // 变量初始化值，可以为 null
 
         public VarDef(Token identifier, Expr.ConstExp arraySize, Expr.InitVal initVal) {
             this.identifier = identifier;
@@ -85,7 +85,7 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitVarDef(this);
         }
     }
@@ -93,10 +93,10 @@ public abstract class Decl {
     // ========== 函数定义 ==========
     // FuncDef → FuncType Ident '(' [FuncFParams] ')' Block
     public static class FuncDef extends Decl {
-        final Token funcType; // 函数类型, 'void' 或 'int'
-        final Token identifier; // 函数名
-        final FuncFParams funcFParams; // 函数形参列表，可以为 null
-        final Stmt.Block funcBody; // 函数体
+        public final Token funcType; // 函数类型, 'void' 或 'int'
+        public final Token identifier; // 函数名
+        public final FuncFParams funcFParams; // 函数形参列表，可以为 null
+        public final Stmt.Block funcBody; // 函数体
 
         public FuncDef(Token funcType, Token identifier, FuncFParams funcFParams, Stmt.Block block) {
             this.funcType = funcType;
@@ -106,28 +106,28 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitFuncDef(this);
         }
     }
 
     public static class FuncFParams extends Decl {
-        final List<FuncFParam> funcFParams;
+        public final List<FuncFParam> funcFParams;
 
         public FuncFParams(List<FuncFParam> funcFParams) {
             this.funcFParams = funcFParams;
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitFuncFParams(this);
         }
     }
 
     public static class FuncFParam extends Decl {
-        final Token btype; // 'int'
-        final Token identifier; // 标识符
-        final boolean isArray; // 是否为数组参数
+        public final Token btype; // 'int'
+        public final Token identifier; // 标识符
+        public final boolean isArray; // 是否为数组参数
 
         public FuncFParam(Token btype, Token identifier, boolean isArray) {
             this.btype = btype;
@@ -136,7 +136,7 @@ public abstract class Decl {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitFuncFParam(this);
         }
     }
@@ -144,14 +144,14 @@ public abstract class Decl {
     // ========== 主函数定义 ==========
     // MainFuncDef → 'int' 'main' '(' ')' Block
     public static class MainFuncDef extends Decl {
-        final Stmt.Block funcBody; // 函数体
+        public final Stmt.Block funcBody; // 函数体
 
         public MainFuncDef(Stmt.Block block) {
             this.funcBody = block;
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitMainFuncDef(this);
         }
     }

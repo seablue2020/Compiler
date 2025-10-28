@@ -4,11 +4,14 @@ import error.Error;
 import error.ErrorRecorder;
 import error.ErrorType;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class SymbolTable {
     private final Map<String, Symbol> symbolTable = new HashMap<>();
+    private final List<Symbol> symbolList = new ArrayList<>(); // Maintain insertion order
     private final SymbolTable parent;
 
     public SymbolTable(SymbolTable parent) {
@@ -21,6 +24,7 @@ public class SymbolTable {
             ErrorRecorder.addError(new Error(ErrorType.NAME_REDEFINE, line));
         } else {
             symbolTable.put(symbol.getName(), symbol);
+            symbolList.add(symbol);
         }
     }
 
@@ -34,5 +38,9 @@ public class SymbolTable {
         } else {
             return null;
         }
+    }
+    
+    public List<Symbol> getSymbolList() {
+        return symbolList;
     }
 }
