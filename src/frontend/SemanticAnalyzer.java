@@ -446,6 +446,12 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
 
     @Override
     public SymbolType visitAddExp(Expr.AddExp expr) {
+        // For simple cases with only one MulExp, return its type
+        // For complex expressions with operators, return INT
+        if (expr.mulExps.size() == 1 && (expr.operators == null || expr.operators.isEmpty())) {
+            return expr.mulExps.get(0).accept(this);
+        }
+        
         for (Expr.MulExp mulExp : expr.mulExps) {
             mulExp.accept(this);
         }
@@ -454,6 +460,12 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
 
     @Override
     public SymbolType visitMulExp(Expr.MulExp expr) {
+        // For simple cases with only one UnaryExp, return its type
+        // For complex expressions with operators, return INT
+        if (expr.unaryExps.size() == 1 && (expr.operators == null || expr.operators.isEmpty())) {
+            return expr.unaryExps.get(0).accept(this);
+        }
+        
         for (Expr.UnaryExp unaryExp : expr.unaryExps) {
             unaryExp.accept(this);
         }
@@ -508,10 +520,6 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>, Stmt.Visitor<Void>,
                     break; // Only report one error per function call
                 }
             }
-        }
-        
-        if (expr.funcRParams != null) {
-            expr.funcRParams.accept(this);
         }
         
         return symbol.getType();
