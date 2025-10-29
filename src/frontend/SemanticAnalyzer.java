@@ -100,6 +100,7 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
         String name = constDef.identifier.getContent();
         int line = constDef.identifier.getLineNumber();
         SymbolType type = constDef.arraySize != null ? SymbolType.CONST_INT_ARRAY : SymbolType.CONST_INT;
+        // 向符号表中添加常量定义
         symbolTableStack.define(name, type, null, line);
 
         // Analyze ConstInitVal
@@ -151,11 +152,11 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
         }
 
         // 第一次：收集参数信息用于函数签名（在外层作用域可见）
-        ArrayList<Symbol> params = new ArrayList<>();
+        ArrayList<SymbolType> params = new ArrayList<>();
         if (funcDef.funcFParams != null) {
             for (Decl.FuncFParam param : funcDef.funcFParams.funcFParams) {
                 SymbolType paramType = param.isArray ? SymbolType.INT_ARRAY : SymbolType.INT;
-                params.add(new Symbol(param.identifier.getContent(), paramType, 0, null));
+                params.add(paramType);
             }
         }
 
@@ -498,7 +499,7 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
         }
 
         // Check parameter count and types
-        ArrayList<Symbol> expectedParams = symbol.getParams();
+        ArrayList<SymbolType> expectedParams = symbol.getParams();
         int expectedCount = expectedParams != null ? expectedParams.size() : 0;
         int actualCount = expr.funcRParams != null && expr.funcRParams.params != null ?
                 expr.funcRParams.params.size() : 0;
@@ -508,11 +509,10 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
         } else if (expr.funcRParams != null && expr.funcRParams.params != null) {
             // Check parameter types
             for (int i = 0; i < expectedCount; i++) {
-                Symbol expectedParam = expectedParams.get(i);
+                SymbolType expectedType = expectedParams.get(i);
                 Exp actualArg = expr.funcRParams.params.get(i);
 
                 SymbolType actualType = actualArg.accept(this);
-                SymbolType expectedType = expectedParam.getType();
 
                 boolean expectedIsArray = (expectedType == SymbolType.INT_ARRAY
                                         || expectedType == SymbolType.CONST_INT_ARRAY

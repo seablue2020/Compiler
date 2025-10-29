@@ -24,7 +24,7 @@ public class SymbolTableStack {
         scopeStack.pop();
     }
 
-    public void define(String name, SymbolType type, ArrayList<Symbol> symbols, int line) {
+    public void define(String name, SymbolType type, ArrayList<SymbolType> symbols, int line) {
         if (scopeStack.isEmpty()) {
             throw new RuntimeException("No scope to define symbol.");
         }
@@ -33,7 +33,7 @@ public class SymbolTableStack {
         scopeStack.peek().define(current, line);
     }
 
-    public void defineBuiltIn(String name, SymbolType type, ArrayList<Symbol> symbols) {
+    public void defineBuiltIn(String name, SymbolType type, ArrayList<SymbolType> symbols) {
         if (scopeStack.isEmpty()) {
             throw new RuntimeException("No scope to define built-in symbol.");
         }

@@ -6,13 +6,13 @@ public class Symbol {
     private final String name; // 标识符名称
     private final SymbolType type;
     private final int scopeLevel; // 标识符所在作用域层次
-    private final ArrayList<Symbol> symbols; // 如果是函数，则存储其参数列表，不是函数为null
+    private final ArrayList<SymbolType> paramTypes; // 如果是函数，则存储其参数列表，不是函数为null
 
-    public Symbol(String name, SymbolType type, int scopeLevel, ArrayList<Symbol> symbols) {
+    public Symbol(String name, SymbolType type, int scopeLevel, ArrayList<SymbolType> paramTypes) {
         this.name = name;
         this.type = type;
         this.scopeLevel = scopeLevel;
-        this.symbols = symbols;
+        this.paramTypes = paramTypes;
     }
 
     public String getName() {
@@ -23,8 +23,8 @@ public class Symbol {
         return type;
     }
 
-    public ArrayList<Symbol> getParams() {
-        return symbols;
+    public ArrayList<SymbolType> getParams() {
+        return paramTypes;
     }
 
     @Override
