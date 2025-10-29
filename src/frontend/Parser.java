@@ -308,7 +308,8 @@ public class Parser {
             items.add(parseBlockItem());
         }
         match(TokenType.RBRACE);
-        return new Stmt.Block(items);
+        Token rightBrace = previous();
+        return new Stmt.Block(items, rightBrace);
     }
 
     // BlockItem → Decl | Stmt
@@ -358,13 +359,15 @@ public class Parser {
         }
         // break
         if (match(TokenType.BREAK)) {
+            Token breakToken = previous();
             consume(TokenType.SEMI);
-            return new Stmt.Break();
+            return new Stmt.Break(breakToken);
         }
         // continue
         if (match(TokenType.CONTINUE)) {
+            Token continueToken = previous();
             consume(TokenType.SEMI);
-            return new Stmt.Continue();
+            return new Stmt.Continue(continueToken);
         }
         // return [Exp] ';'
         if (match(TokenType.RETURN)) {
@@ -372,8 +375,9 @@ public class Parser {
             if (!check(TokenType.SEMI)) {
                 exp = parseExp();
             }
+            Token returnToken = previous();
             consume(TokenType.SEMI);
-            return new Stmt.Return(exp);
+            return new Stmt.Return(exp, returnToken);
         }
         // printf '(' FormatString { ',' Exp } ')' ';'
         if (match(TokenType.PRINTF)) {

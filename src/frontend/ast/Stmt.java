@@ -6,7 +6,7 @@ import frontend.ast.Expr.LVal;
 import java.util.List;
 
 public abstract class Stmt {
-    interface Visitor<R> {
+    public interface Visitor<R> {
         R visitBlock(Block block);
         R visitAssignment(Assignment assignment);
         R visitExprStmt(ExprStmt exprStmt);
@@ -19,16 +19,19 @@ public abstract class Stmt {
         R visitPrintfStmt(Printf printfStmt);
     }
 
-    abstract <R> R accept(Visitor<R> visitor);
+    public abstract <R> R accept(Visitor<R> visitor);
 
     // Block → '{' { BlockItem } '}'
     public static class Block extends Stmt {
-        final List<BlockItem> items;
-        public Block(List<BlockItem> items) {
+        public final List<BlockItem> items;
+        public final Token rightBrace; // 用于记录右大括号位置
+
+        public Block(List<BlockItem> items, Token rightBrace) {
             this.items = items;
+            this.rightBrace = rightBrace;
         }
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitBlock(this);
         }
     }
@@ -36,8 +39,8 @@ public abstract class Stmt {
     // 赋值语句
     // Stmt → LVal '=' Exp ';'
     public static class Assignment extends Stmt {
-        final Expr.LVal lVal;
-        final Expr.Exp exp;
+        public final Expr.LVal lVal;
+        public final Expr.Exp exp;
 
         public Assignment(Expr.LVal lVal, Expr.Exp exp) {
             this.lVal = lVal;
@@ -45,7 +48,7 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitAssignment(this);
         }
     }
@@ -53,12 +56,12 @@ public abstract class Stmt {
     // 表达式语句
     // Stmt -> [Exp] ';'
     public static class ExprStmt extends Stmt {
-        final Expr.Exp exp; // 可以为 null
+        public final Expr.Exp exp; // 可以为 null
         public ExprStmt(Expr.Exp exp) {
             this.exp = exp;
         }
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitExprStmt(this);
         }
     }
@@ -66,9 +69,9 @@ public abstract class Stmt {
     // 条件语句
     // Stmt → 'if' '(' Cond ')' Stmt [ 'else' Stmt ]
     public static class If extends Stmt {
-        final Expr.Cond condition;
-        final Stmt thenStmt;
-        final Stmt elseStmt; // 可以为 null
+        public final Expr.Cond condition;
+        public final Stmt thenStmt;
+        public final Stmt elseStmt; // 可以为 null
 
         public If(Expr.Cond condition, Stmt thenStmt, Stmt elseStmt) {
             this.condition = condition;
@@ -77,7 +80,7 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitIfStmt(this);
         }
     }
@@ -85,10 +88,10 @@ public abstract class Stmt {
     // For循环
     // Stmt → 'for' '(' [ForStmt] ';' [Cond] ';' [ForStmt] ')' Stmt
     public static class For extends Stmt {
-        final Forstmt initStmt; // 可以为 null
-        final Expr.Cond condition; // 可以为 null
-        final Forstmt updateStmt; // 可以为 null
-        final Stmt body;
+        public final Forstmt initStmt; // 可以为 null
+        public final Expr.Cond condition; // 可以为 null
+        public final Forstmt updateStmt; // 可以为 null
+        public final Stmt body;
 
         public For(Forstmt initStmt, Expr.Cond condition, Forstmt updateStmt, Stmt body) {
             this.initStmt = initStmt;
@@ -98,15 +101,15 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitFor(this);
         }
     }
 
     // ForStmt → LVal '=' Exp { ',' LVal '=' Exp }
     public static class Forstmt extends Stmt {
-        final List<LVal> lVals;
-        final List<Expr.Exp> exps;
+        public final List<LVal> lVals;
+        public final List<Expr.Exp> exps;
 
         public Forstmt(List<LVal> lVals, List<Expr.Exp> exps) {
             this.lVals = lVals;
@@ -114,46 +117,58 @@ public abstract class Stmt {
         }
 
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitForstmt(this);
         }
     }
 
     public static class Break extends Stmt {
+        public final Token breakToken; // 用于记录break位置
+
+        public Break(Token breakToken) {
+            this.breakToken = breakToken;
+        }
+
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitBreakStmt(this);
         }
     }
 
     public static class Continue extends Stmt {
+        public final Token continueToken;
+        public Continue(Token continueToken) {
+            this.continueToken = continueToken;
+        }
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitContinueStmt(this);
         }
     }
 
     public static class Return extends Stmt {
-        final Expr.Exp returnExp; // 可以为 null
-        public Return(Expr.Exp returnExp) {
+        public final Expr.Exp returnExp; // 可以为 null
+        public final Token returnToken;
+        public Return(Expr.Exp returnExp, Token returnToken) {
             this.returnExp = returnExp;
+            this.returnToken = returnToken;
         }
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitReturnStmt(this);
         }
     }
 
     public static class Printf extends Stmt {
-        final Token formatString;
-        final List<Expr.Exp> args;
+        public final Token formatString;
+        public final List<Expr.Exp> args;
 
         public Printf(Token formatString, List<Expr.Exp> args) {
             this.formatString = formatString;
             this.args = args;
         }
         @Override
-        <R> R accept(Visitor<R> visitor) {
+        public <R> R accept(Visitor<R> visitor) {
             return visitor.visitPrintfStmt(this);
         }
     }

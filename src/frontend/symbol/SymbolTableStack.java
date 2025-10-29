@@ -1,14 +1,20 @@
 package frontend.symbol;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Stack;
 
 public class SymbolTableStack {
     private final Stack<SymbolTable> scopeStack = new Stack<>();
+    private final List<SymbolTable> allScopes = new ArrayList<>();
+    private int nextScopeId = 1; // 全局作用域序号为1
 
     public void enterScope() {
         SymbolTable parent = scopeStack.isEmpty() ? null : scopeStack.peek();
-        scopeStack.push(new SymbolTable(parent));
+        SymbolTable newScope = new SymbolTable(parent, nextScopeId);
+        nextScopeId++;
+        scopeStack.push(newScope);
+        allScopes.add(newScope);
     }
 
     public void exitScope() {
@@ -22,8 +28,18 @@ public class SymbolTableStack {
         if (scopeStack.isEmpty()) {
             throw new RuntimeException("No scope to define symbol.");
         }
-        Symbol current = new Symbol(name, type, scopeStack.size(), symbols);
+        int scopeId = scopeStack.peek().getScopeId();
+        Symbol current = new Symbol(name, type, scopeId, symbols);
         scopeStack.peek().define(current, line);
+    }
+
+    public void defineBuiltIn(String name, SymbolType type, ArrayList<Symbol> symbols) {
+        if (scopeStack.isEmpty()) {
+            throw new RuntimeException("No scope to define built-in symbol.");
+        }
+        int scopeId = scopeStack.peek().getScopeId();
+        Symbol builtIn = new Symbol(name, type, scopeId, symbols);
+        scopeStack.peek().defineBuiltIn(builtIn);
     }
 
     public Symbol resolve(String name) {
@@ -32,4 +48,14 @@ public class SymbolTableStack {
         }
         return scopeStack.peek().resolve(name);
     }
+
+    public List<Symbol> getAllSymbols() {
+        List<Symbol> allSymbols = new ArrayList<>();
+        for (SymbolTable scope : allScopes) {
+            allSymbols.addAll(scope.getSymbolList());
+        }
+        return allSymbols;
+    }
+
+
 }

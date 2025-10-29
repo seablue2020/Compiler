@@ -7,10 +7,12 @@ import error.Error;
 import error.ErrorRecorder;
 import frontend.Lexer;
 import frontend.Parser;
+import frontend.SemanticAnalyzer;
 import frontend.Token;
 import frontend.TokenType;
 import frontend.ast.AstPrinter;
 import frontend.ast.CompUnit;
+import frontend.symbol.Symbol;
 
 public class Compiler {
 
@@ -44,7 +46,14 @@ public class Compiler {
                 System.err.println("Parse error: " + e.getMessage());
             }
 
-            // Step 3: Check if there were any errors (lexer or parser)
+            // Step 3: Run semantic analysis if parsing succeeded
+            SemanticAnalyzer analyzer = null;
+            if (compUnit != null) {
+                analyzer = new SemanticAnalyzer();
+                analyzer.analyze(compUnit);
+            }
+
+            // Step 4: Check if there were any errors
             if (ErrorRecorder.hasErrors()) {
                 // Write errors to error.txt
                 FileWriter errorWriter = new FileWriter("error.txt");
@@ -55,13 +64,21 @@ public class Compiler {
                 errorWriter.close();
                 
                 // Create empty parser.txt
-                FileWriter parserWriter = new FileWriter("parser.txt");
-                parserWriter.close();
+                // FileWriter parserWriter = new FileWriter("parser.txt");
+                // parserWriter.close();
+                FileWriter symbolWriter = new FileWriter("symbol.txt");
+                symbolWriter.close();
             } else {
                 // No errors - write to parser.txt
-                AstPrinter printer = new AstPrinter("parser.txt");
-                printer.print(compUnit);
-                printer.close();
+                // AstPrinter printer = new AstPrinter("parser.txt");
+                // printer.print(compUnit);
+                // printer.close();
+                FileWriter symbolWriter = new FileWriter("symbol.txt");
+                List<Symbol> symbols = analyzer.getAllSymbols();
+                for (Symbol symbol : symbols) {
+                    symbolWriter.write(symbol.toString() + "\n");
+                }
+                symbolWriter.close();
                 
                 // Create empty error.txt
                 FileWriter errorWriter = new FileWriter("error.txt");

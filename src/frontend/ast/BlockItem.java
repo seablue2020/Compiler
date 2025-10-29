@@ -17,6 +17,28 @@ public interface BlockItem {
     static BlockItem fromStmt(Stmt stmt) {
         return new StmtBlockItem(stmt);
     }
+
+    default boolean isDecl() {
+        return this instanceof DeclBlockItem;
+    }
+
+    default boolean isStmt() {
+        return this instanceof StmtBlockItem;
+    }
+
+    default Decl getDecl() {
+        if (this instanceof DeclBlockItem declItem) {
+            return declItem.decl;
+        }
+        throw new IllegalStateException("Not a DeclBlockItem");
+    }
+
+    default Stmt getStmt() {
+        if (this instanceof StmtBlockItem stmtItem) {
+            return stmtItem.stmt;
+        }
+        throw new IllegalStateException("Not a StmtBlockItem");
+    }
 }
 
 interface BlockItemVisitor<R> {

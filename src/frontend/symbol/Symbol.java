@@ -18,4 +18,17 @@ public class Symbol {
     public String getName() {
         return name;
     }
+
+    public SymbolType getType() {
+        return type;
+    }
+
+    public ArrayList<Symbol> getParams() {
+        return symbols;
+    }
+
+    @Override
+    public String toString() {
+        return scopeLevel + " " + name + " " + type;
+    }
 }

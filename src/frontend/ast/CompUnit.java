@@ -5,13 +5,14 @@ import java.util.List;
 // CompUnit -> {Decl} {FuncDef} MainFuncDef
 
 public class CompUnit {
-    final List<Decl> decls;           // 全局常量和变量声明
-    final List<Decl.FuncDef> funcDefs; // 普通函数定义
-    final Decl.MainFuncDef mainFuncDef; // 主函数
+    public final List<Decl> decls;           // 全局常量和变量声明
+    public final List<Decl.FuncDef> funcDefs; // 普通函数定义
+    public final Decl.MainFuncDef mainFuncDef; // 主函数
 
     public CompUnit(List<Decl> decls, List<Decl.FuncDef> funcDefs, Decl.MainFuncDef mainFuncDef) {
         this.decls = decls;
         this.funcDefs = funcDefs;
         this.mainFuncDef = mainFuncDef;
     }
+
 }
