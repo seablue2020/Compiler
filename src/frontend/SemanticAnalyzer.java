@@ -467,6 +467,11 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
 
     @Override
     public SymbolType visitAddExp(AddExp expr) {
+        // 如果只有一个 MulExp 且没有运算符，保留其类型
+        if (expr.mulExps.size() == 1 &&
+                (expr.operators == null || expr.operators.isEmpty())) {
+            return expr.mulExps.get(0).accept(this);
+        }
         for (MulExp mulExp : expr.mulExps) {
             mulExp.accept(this);
         }
@@ -475,6 +480,12 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
 
     @Override
     public SymbolType visitMulExp(MulExp expr) {
+        // 如果只有一个 UnaryExp 且没有运算符，保留其类型
+        if (expr.unaryExps.size() == 1 &&
+                (expr.operators == null || expr.operators.isEmpty())) {
+            return expr.unaryExps.get(0).accept(this);
+        }
+
         for (Expr.UnaryExp unaryExp : expr.unaryExps) {
             unaryExp.accept(this);
         }
@@ -568,17 +579,23 @@ public class SemanticAnalyzer implements Decl.Visitor<Void>,
             return SymbolType.UNDEFINED;
         }
 
-        SymbolType symbolType = symbol.getType();
-        if (symbolType == SymbolType.INT_ARRAY ||
-                symbolType == SymbolType.CONST_INT_ARRAY ||
-                symbolType == SymbolType.STATIC_INT_ARRAY) {
-            // Array element access returns INT
-            if (symbolType == SymbolType.CONST_INT_ARRAY) {
-                return SymbolType.CONST_INT;
-            } else if (symbolType == SymbolType.STATIC_INT_ARRAY) {
-                return SymbolType.STATIC_INT;
-            } else {
-                return SymbolType.INT;
+        if (expr.arrayIndex != null) {
+            // Accessing array element - evaluate the index
+            expr.arrayIndex.accept(this);
+
+            // If we're indexing an array, the result is a scalar int
+            SymbolType symbolType = symbol.getType();
+            if (symbolType == SymbolType.INT_ARRAY ||
+                    symbolType == SymbolType.CONST_INT_ARRAY ||
+                    symbolType == SymbolType.STATIC_INT_ARRAY) {
+                // Array element access returns INT
+                if (symbolType == SymbolType.CONST_INT_ARRAY) {
+                    return SymbolType.CONST_INT;
+                } else if (symbolType == SymbolType.STATIC_INT_ARRAY) {
+                    return SymbolType.STATIC_INT;
+                } else {
+                    return SymbolType.INT;
+                }
             }
         }
 
