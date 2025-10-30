@@ -346,7 +346,7 @@ public class Parser {
     // 'printf' '(' FormatString { ',' Exp } ')' ';'
     private Stmt parseStmt() {
         // Block
-        if (match(TokenType.LBRACE)) {
+        if (check(TokenType.LBRACE)) {
             return parseBlock();
         }
         // if

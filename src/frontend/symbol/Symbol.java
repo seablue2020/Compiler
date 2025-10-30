@@ -29,6 +29,6 @@ public class Symbol {
 
     @Override
     public String toString() {
-        return scopeLevel + " " + name + " " + type;
+        return scopeLevel + " " + name + " " + type.getSymbolName();
     }
 }
