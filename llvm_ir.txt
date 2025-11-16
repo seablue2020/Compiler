@@ -68,11 +68,9 @@ b6:
 
 define void @func3(i32* %a) {
 b7:
-  %a.addr = alloca i32*
-  store i32* %a, i32** %a.addr
-  %t10 = getelementptr i32*, i32** %a.addr, i32 0, i32 0
-  %t11 = load i32*, i32** %t10
-  call void @putint(i32* %t11)
+  %t10 = getelementptr i32, i32* %a, i32 0
+  %t11 = load i32, i32* %t10
+  call void @putint(i32 %t11)
   call void @putch(i32 32)
   call void @putch(i32 99)
   call void @putch(i32 114)
@@ -105,13 +103,11 @@ b8:
 
 define void @func5(i32* %a, i32 %b) {
 b9:
-  %a.addr = alloca i32*
-  store i32* %a, i32** %a.addr
   %b.addr = alloca i32
   store i32 %b, i32* %b.addr
-  %t15 = getelementptr i32*, i32** %a.addr, i32 0, i32 0
-  %t16 = load i32*, i32** %t15
-  call void @putint(i32* %t16)
+  %t15 = getelementptr i32, i32* %a, i32 0
+  %t16 = load i32, i32* %t15
+  call void @putint(i32 %t16)
   call void @putch(i32 32)
   %t17 = load i32, i32* %b.addr
   call void @putint(i32 %t17)

@@ -6,6 +6,8 @@ bin/
 parser.txt
 error.txt
 testfile.txt
+llvm_ir.txt
+symbol.txt
 
 # IDE files
 .idea/

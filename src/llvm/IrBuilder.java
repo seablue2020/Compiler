@@ -369,13 +369,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 FuncFParam param = funcDef.funcFParams.funcFParams.get(i);
                 Argument arg = currentFunction.getArguments().get(i);
                 
-                AllocaInst alloca = new AllocaInst(arg.getType(), "%" + param.identifier.getContent() + ".addr");
-                currentBlock.addInstruction(alloca);
-                
-                StoreInst store = new StoreInst(arg, alloca);
-                currentBlock.addInstruction(store);
-                
-                symbolTable.put(param.identifier.getContent(), alloca);
+                if (param.isArray) {
+                    // For array parameters, use the argument directly (it's already a pointer)
+                    symbolTable.put(param.identifier.getContent(), arg);
+                } else {
+                    // For scalar parameters, allocate and store
+                    AllocaInst alloca = new AllocaInst(arg.getType(), "%" + param.identifier.getContent() + ".addr");
+                    currentBlock.addInstruction(alloca);
+                    
+                    StoreInst store = new StoreInst(arg, alloca);
+                    currentBlock.addInstruction(store);
+                    
+                    symbolTable.put(param.identifier.getContent(), alloca);
+                }
             }
         }
         
@@ -498,10 +504,30 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Array element assignment
             Value index = assignment.lVal.arrayIndex.accept(this);
             
-            // GEP to get element pointer
+            // Check if pointer is array type or pointer type
+            ValueType ptrType = pointer.getType();
             List<Value> indices = new ArrayList<>();
-            indices.add(ConstantInt.ZERO);
-            indices.add(index);
+            
+            if (ptrType instanceof PointerType) {
+                PointerType pointerType = (PointerType) ptrType;
+                if (pointerType.getPointToType() instanceof ArrayType) {
+                    // This is a pointer to an array (local array variable)
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                } else if (pointerType.getPointToType() instanceof IntegerType) {
+                    // This is a pointer to int (array parameter)
+                    indices.add(index);
+                } else {
+                    // Default case
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                }
+            } else {
+                // Default case
+                indices.add(ConstantInt.ZERO);
+                indices.add(index);
+            }
+            
             GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
             currentBlock.addInstruction(gep);
             
@@ -635,10 +661,30 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Array element assignment
                 Value index = lVal.arrayIndex.accept(this);
                 
-                // GEP to get element pointer
+                // Check if pointer is array type or pointer type
+                ValueType ptrType = pointer.getType();
                 List<Value> indices = new ArrayList<>();
-                indices.add(ConstantInt.ZERO);
-                indices.add(index);
+                
+                if (ptrType instanceof PointerType) {
+                    PointerType pointerType = (PointerType) ptrType;
+                    if (pointerType.getPointToType() instanceof ArrayType) {
+                        // This is a pointer to an array (local array variable)
+                        indices.add(ConstantInt.ZERO);
+                        indices.add(index);
+                    } else if (pointerType.getPointToType() instanceof IntegerType) {
+                        // This is a pointer to int (array parameter)
+                        indices.add(index);
+                    } else {
+                        // Default case
+                        indices.add(ConstantInt.ZERO);
+                        indices.add(index);
+                    }
+                } else {
+                    // Default case
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                }
+                
                 GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
                 currentBlock.addInstruction(gep);
                 
@@ -1073,10 +1119,30 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Array element access
             Value index = expr.arrayIndex.accept(this);
             
-            // GEP to get element pointer
+            // Check if pointer is array type or pointer type
+            ValueType ptrType = pointer.getType();
             List<Value> indices = new ArrayList<>();
-            indices.add(ConstantInt.ZERO);
-            indices.add(index);
+            
+            if (ptrType instanceof PointerType) {
+                PointerType pointerType = (PointerType) ptrType;
+                if (pointerType.getPointToType() instanceof ArrayType) {
+                    // This is a pointer to an array (local array variable)
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                } else if (pointerType.getPointToType() instanceof IntegerType) {
+                    // This is a pointer to int (array parameter)
+                    indices.add(index);
+                } else {
+                    // Default case
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                }
+            } else {
+                // Default case
+                indices.add(ConstantInt.ZERO);
+                indices.add(index);
+            }
+            
             GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
             currentBlock.addInstruction(gep);
             
