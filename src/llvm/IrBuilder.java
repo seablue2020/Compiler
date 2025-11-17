@@ -557,6 +557,8 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         // Evaluate condition with short-circuit
         Value condition = ifStmt.condition.accept(this);
         
+        // Ensure condition is i1
+        condition = convertToBool(condition);
         // Branch based on condition
         if (elseBlock != null) {
             BranchInst branch = new BranchInst(condition, thenBlock, elseBlock);
@@ -612,6 +614,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         
         if (forStmt.condition != null) {
             Value condition = forStmt.condition.accept(this);
+            condition = convertToBool(condition);
             currentBlock.addInstruction(new BranchInst(condition, bodyBlock, exitBlock));
         } else {
             currentBlock.addInstruction(new BranchInst(bodyBlock));
@@ -808,7 +811,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitLOrExp(LOrExp expr) {
         if (expr.landExps.size() == 1) {
-            return expr.landExps.get(0).accept(this);
+            return convertToBool(expr.landExps.get(0).accept(this));
         }
         
         // Short-circuit evaluation
@@ -867,7 +870,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitLAndExp(LAndExp expr) {
         if (expr.eqExps.size() == 1) {
-            return expr.eqExps.get(0).accept(this);
+            return convertToBool(expr.eqExps.get(0).accept(this));
         }
         
         // Short-circuit evaluation
@@ -929,11 +932,8 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             IcmpInst icmp = new IcmpInst(icmpOp, result, right, nextTemp());
             currentBlock.addInstruction(icmp);
             
-            // Extend to i32
-            ZextInst zext = new ZextInst(icmp, IntegerType.I32, nextTemp());
-            currentBlock.addInstruction(zext);
-            
-            result = zext;
+            // Keep boolean as i1 for branching and logical ops
+            result = icmp;
         }
         
         return result;
@@ -959,11 +959,8 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             IcmpInst icmp = new IcmpInst(icmpOp, result, right, nextTemp());
             currentBlock.addInstruction(icmp);
             
-            // Extend to i32
-            ZextInst zext = new ZextInst(icmp, IntegerType.I32, nextTemp());
-            currentBlock.addInstruction(zext);
-            
-            result = zext;
+            // Keep boolean as i1
+            result = icmp;
         }
         
         return result;

@@ -4,6 +4,7 @@ import llvm.type.ValueType;
 
 public class Value {
     protected ValueType type;
+    // name是当前value使用的虚拟寄存器名称，如%1、%2等
     protected String name;
     
     public Value() {
