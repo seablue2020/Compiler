@@ -1095,7 +1095,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         if (expr.funcRParams != null) {
             for (int i = 0; i < expr.funcRParams.params.size(); i++) {
-                Expr param = expr.funcRParams.params.get(i);
+                Exp param = expr.funcRParams.params.get(i);
                 Value argValue;
 
                 // Check if this parameter should be a pointer (array parameter)
@@ -1105,8 +1105,8 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 }
 
                 // Special handling for LVal to support array-to-pointer decay
-                if (param instanceof PrimaryExpLVal && expectsPointer) {
-                    LVal lVal = ((PrimaryExpLVal) param).lVal;
+                LVal lVal = extractLVal(param);
+                if (lVal != null && expectsPointer) {
                     argValue = visitLValAsPointer(lVal);
                 } else {
                     argValue = param.accept(this);
@@ -1334,6 +1334,50 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     }
 
     // ========== Helper Methods ==========
+    
+    // Extract LVal from expression hierarchy (for array-to-pointer decay detection)
+    private LVal extractLVal(Exp exp) {
+        if (exp == null || exp.addExp == null) {
+            return null;
+        }
+        return extractLVal(exp.addExp);
+    }
+    
+    private LVal extractLVal(AddExp exp) {
+        if (exp == null || exp.mulExps == null || exp.mulExps.isEmpty()) {
+            return null;
+        }
+        // If there are operators, this is a complex expression, not a simple LVal
+        if (!exp.operators.isEmpty()) {
+            return null;
+        }
+        return extractLVal(exp.mulExps.get(0));
+    }
+    
+    private LVal extractLVal(MulExp exp) {
+        if (exp == null || exp.unaryExps == null || exp.unaryExps.isEmpty()) {
+            return null;
+        }
+        // If there are operators, this is a complex expression, not a simple LVal
+        if (!exp.operators.isEmpty()) {
+            return null;
+        }
+        return extractLVal(exp.unaryExps.get(0));
+    }
+    
+    private LVal extractLVal(UnaryExp exp) {
+        if (exp instanceof UnaryExpPrimary) {
+            return extractLVal(((UnaryExpPrimary) exp).primaryExp);
+        }
+        return null;
+    }
+    
+    private LVal extractLVal(PrimaryExp exp) {
+        if (exp instanceof PrimaryExpLVal) {
+            return ((PrimaryExpLVal) exp).lVal;
+        }
+        return null;
+    }
     
     // Look up variable in symbol table (checks local first, then global)
     private Value lookupVariable(String name) {
