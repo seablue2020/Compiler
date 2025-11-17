@@ -37,6 +37,9 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     // Track which builtin functions are used
     private final Set<String> usedBuiltins = new HashSet<>();
     
+    // Registry to track defined functions and their types
+    private final Map<String, Function> functionRegistry = new HashMap<>();
+    
     // Global variable counter
     private int globalCounter = 0;
 
@@ -346,6 +349,9 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         FunctionType funcType = new FunctionType(returnType, paramTypes);
         currentFunction = new Function(funcType, funcName, false);
         
+        // Register the function in the function registry
+        functionRegistry.put(funcName, currentFunction);
+        
         // Save old symbol table
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
         symbolTable.clear();
@@ -426,6 +432,9 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         
         FunctionType funcType = new FunctionType(IntegerType.I32, new ArrayList<>());
         currentFunction = new Function(funcType, funcName, false);
+        
+        // Register the function in the function registry
+        functionRegistry.put(funcName, currentFunction);
         
         // Save old symbol table
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
@@ -1039,9 +1048,14 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         } else if (funcName.equals("@putint") || funcName.equals("@putch") || funcName.equals("@putstr")) {
             returnType = VoidType.VOID;
         } else {
-            // User-defined function - look it up
-            // For now, assume it's defined
-            returnType = IntegerType.I32; // Default assumption
+            // User-defined function - look it up from the function registry
+            Function func = functionRegistry.get(funcName);
+            if (func != null) {
+                returnType = func.getFunctionType().getReturnType();
+            } else {
+                // Function not yet defined - default to i32 for forward references
+                returnType = IntegerType.I32;
+            }
         }
         
         List<ValueType> paramTypes = new ArrayList<>();
