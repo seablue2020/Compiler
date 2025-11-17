@@ -41,11 +41,6 @@ public interface BlockItem {
     }
 }
 
-interface BlockItemVisitor<R> {
-    R visitDecl(Decl decl);
-    R visitStmt(Stmt stmt);
-}
-
 class DeclBlockItem implements BlockItem {
     final Decl decl;
 

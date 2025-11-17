@@ -13,6 +13,8 @@ import frontend.TokenType;
 import frontend.ast.AstPrinter;
 import frontend.ast.CompUnit;
 import frontend.symbol.Symbol;
+import llvm.IrBuilder;
+import llvm.Module;
 
 public class Compiler {
 
@@ -68,6 +70,10 @@ public class Compiler {
                 // parserWriter.close();
                 FileWriter symbolWriter = new FileWriter("symbol.txt");
                 symbolWriter.close();
+                
+                // Create empty llvm_ir.txt
+                FileWriter llvmWriter = new FileWriter("llvm_ir.txt");
+                llvmWriter.close();
             } else {
                 // No errors - write to parser.txt
                 // AstPrinter printer = new AstPrinter("parser.txt");
@@ -83,6 +89,14 @@ public class Compiler {
                 // Create empty error.txt
                 FileWriter errorWriter = new FileWriter("error.txt");
                 errorWriter.close();
+                
+                // Step 5: Generate LLVM IR
+                IrBuilder irBuilder = new IrBuilder(compUnit);
+                Module module = irBuilder.build();
+                
+                FileWriter llvmWriter = new FileWriter("llvm_ir.txt");
+                llvmWriter.write(module.toString());
+                llvmWriter.close();
             }
 
         } catch (IOException e) {

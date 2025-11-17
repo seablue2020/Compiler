@@ -5,10 +5,12 @@ package llvm.type;
  * LabelType represents the type of a label in LLVM IR.
  * Labels are used as targets for branching instructions.
  */
-public class LabelType {
+public class LabelType extends ValueType {
 
     @Override
     public String toString() {
-        return "LabelType";
+        return "label";
     }
+    
+    public static final LabelType LABEL = new LabelType();
 }
