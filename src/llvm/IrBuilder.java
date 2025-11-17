@@ -183,7 +183,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Local constant - treat as regular variable with constant initializer
             if (constDef.arraySize == null) {
                 // Scalar constant
-                AllocaInst alloca = new AllocaInst(IntegerType.I32, "%" + name);
+                AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 int value = evaluateConstExp(constDef.constInitVal.singleValue);
@@ -195,7 +195,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Array constant
                 int size = evaluateConstExp(constDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
-                AllocaInst alloca = new AllocaInst(arrayType, "%" + name);
+                AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (constDef.constInitVal.arrayValues != null) {
@@ -279,7 +279,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Local variable
             if (varDef.arraySize == null) {
                 // Scalar variable
-                AllocaInst alloca = new AllocaInst(IntegerType.I32, "%" + name);
+                AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (varDef.initVal != null && varDef.initVal.singleValue != null) {
@@ -293,7 +293,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Array variable
                 int size = evaluateConstExp(varDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
-                AllocaInst alloca = new AllocaInst(arrayType, "%" + name);
+                AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (varDef.initVal != null && varDef.initVal.arrayValues != null) {
@@ -1023,24 +1023,99 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         return expr.primaryExp.accept(this);
     }
 
+//    @Override
+//    public Value visitUnaryExpFuncCall(UnaryExpFuncCall expr) {
+//        String funcName = "@" + expr.funcName.getContent();
+//
+//        // Check if it's a builtin
+//        if (funcName.equals("@getint") || funcName.equals("@putint") ||
+//            funcName.equals("@putch") || funcName.equals("@putstr")) {
+//            usedBuiltins.add(funcName);
+//        }
+//
+//        // Prepare arguments
+//        List<Value> args = new ArrayList<>();
+//        if (expr.funcRParams != null) {
+//            for (Exp param : expr.funcRParams.params) {
+//                args.add(param.accept(this));
+//            }
+//        }
+//
+//        // Determine function type
+//        ValueType returnType;
+//        if (funcName.equals("@getint")) {
+//            returnType = IntegerType.I32;
+//        } else if (funcName.equals("@putint") || funcName.equals("@putch") || funcName.equals("@putstr")) {
+//            returnType = VoidType.VOID;
+//        } else {
+//            // User-defined function - look it up from the function registry
+//            Function func = functionRegistry.get(funcName);
+//            if (func != null) {
+//                returnType = func.getFunctionType().getReturnType();
+//            } else {
+//                // Function not yet defined - default to i32 for forward references
+//                returnType = IntegerType.I32;
+//            }
+//        }
+//
+//        List<ValueType> paramTypes = new ArrayList<>();
+//        for (Value arg : args) {
+//            paramTypes.add(arg.getType());
+//        }
+//
+//        FunctionType funcType = new FunctionType(returnType, paramTypes);
+//        Value funcValue = new Value(funcType, funcName);
+//
+//        String resultName = returnType.isVoidType() ? "" : nextTemp();
+//        CallInst call = new CallInst(funcValue, args, resultName);
+//        currentBlock.addInstruction(call);
+//
+//        return call;
+//    }
+
     @Override
     public Value visitUnaryExpFuncCall(UnaryExpFuncCall expr) {
         String funcName = "@" + expr.funcName.getContent();
-        
+
         // Check if it's a builtin
-        if (funcName.equals("@getint") || funcName.equals("@putint") || 
-            funcName.equals("@putch") || funcName.equals("@putstr")) {
+        if (funcName.equals("@getint") || funcName.equals("@putint") ||
+                funcName.equals("@putch") || funcName.equals("@putstr")) {
             usedBuiltins.add(funcName);
         }
-        
+
         // Prepare arguments
         List<Value> args = new ArrayList<>();
+
+        // Get function to check parameter types
+        Function func = functionRegistry.get(funcName);
+        List<ValueType> expectedParamTypes = null;
+        if (func != null) {
+            expectedParamTypes = func.getFunctionType().getParamTypes();
+        }
+
         if (expr.funcRParams != null) {
-            for (Exp param : expr.funcRParams.params) {
-                args.add(param.accept(this));
+            for (int i = 0; i < expr.funcRParams.params.size(); i++) {
+                Expr param = expr.funcRParams.params.get(i);
+                Value argValue;
+
+                // Check if this parameter should be a pointer (array parameter)
+                boolean expectsPointer = false;
+                if (expectedParamTypes != null && i < expectedParamTypes.size()) {
+                    expectsPointer = expectedParamTypes.get(i).isPointerType();
+                }
+
+                // Special handling for LVal to support array-to-pointer decay
+                if (param instanceof PrimaryExpLVal && expectsPointer) {
+                    LVal lVal = ((PrimaryExpLVal) param).lVal;
+                    argValue = visitLValAsPointer(lVal);
+                } else {
+                    argValue = param.accept(this);
+                }
+
+                args.add(argValue);
             }
         }
-        
+
         // Determine function type
         ValueType returnType;
         if (funcName.equals("@getint")) {
@@ -1049,7 +1124,6 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             returnType = VoidType.VOID;
         } else {
             // User-defined function - look it up from the function registry
-            Function func = functionRegistry.get(funcName);
             if (func != null) {
                 returnType = func.getFunctionType().getReturnType();
             } else {
@@ -1057,20 +1131,88 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 returnType = IntegerType.I32;
             }
         }
-        
-        List<ValueType> paramTypes = new ArrayList<>();
-        for (Value arg : args) {
-            paramTypes.add(arg.getType());
+
+        Value callee;
+        if (func != null) {
+            callee = func;  // 真正的 Function 对象，里面类型是定义时那份
+        } else {
+            // builtin 或前向声明，暂时还没有对应 Function 对象，就保留你原来的写法
+            List<ValueType> paramTypes = new ArrayList<>();
+            for (Value arg : args) {
+                paramTypes.add(arg.getType());
+            }
+            FunctionType funcType = new FunctionType(returnType, paramTypes);
+            callee = new Value(funcType, funcName);
         }
-        
-        FunctionType funcType = new FunctionType(returnType, paramTypes);
-        Value funcValue = new Value(funcType, funcName);
-        
+
         String resultName = returnType.isVoidType() ? "" : nextTemp();
-        CallInst call = new CallInst(funcValue, args, resultName);
+        CallInst call = new CallInst(callee, args, resultName);
         currentBlock.addInstruction(call);
-        
+
         return call;
+    }
+
+    // Helper method to get LVal as a pointer (for array-to-pointer decay)
+    private Value visitLValAsPointer(LVal expr) {
+        String varName = expr.ident.getContent();
+        Value pointer = lookupVariable(varName);
+
+        if (expr.arrayIndex != null) {
+            // Array element access - return pointer to the element
+            Value index = expr.arrayIndex.accept(this);
+
+            ValueType ptrType = pointer.getType();
+            List<Value> indices = new ArrayList<>();
+
+            if (ptrType instanceof PointerType) {
+                PointerType pointerType = (PointerType) ptrType;
+                if (pointerType.getPointToType() instanceof ArrayType) {
+                    // This is a pointer to an array (local array variable)
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                } else if (pointerType.getPointToType() instanceof IntegerType) {
+                    // This is a pointer to int (array parameter)
+                    indices.add(index);
+                } else {
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(index);
+                }
+            } else {
+                indices.add(ConstantInt.ZERO);
+                indices.add(index);
+            }
+
+            GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
+            currentBlock.addInstruction(gep);
+
+            return gep;
+        } else {
+            // No array index - check if this is an array variable
+            ValueType ptrType = pointer.getType();
+
+            if (ptrType instanceof PointerType) {
+                PointerType pointerType = (PointerType) ptrType;
+                if (pointerType.getPointToType() instanceof ArrayType) {
+                    // Array-to-pointer decay: get pointer to first element
+                    List<Value> indices = new ArrayList<>();
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(ConstantInt.ZERO);
+
+                    GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
+                    currentBlock.addInstruction(gep);
+
+                    return gep;
+                } else if (pointerType.getPointToType() instanceof IntegerType) {
+                    // This is already a pointer (array parameter) - return directly
+                    return pointer;
+                }
+            }
+
+            // For non-array types, load the value
+            LoadInst load = new LoadInst(pointer, nextTemp());
+            currentBlock.addInstruction(load);
+            return load;
+        }
     }
 
     @Override
