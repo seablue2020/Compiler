@@ -183,7 +183,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Local constant - treat as regular variable with constant initializer
             if (constDef.arraySize == null) {
                 // Scalar constant
-                AllocaInst alloca = new AllocaInst(IntegerType.I32, "%" + name);
+                AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 int value = evaluateConstExp(constDef.constInitVal.singleValue);
@@ -195,7 +195,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Array constant
                 int size = evaluateConstExp(constDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
-                AllocaInst alloca = new AllocaInst(arrayType, "%" + name);
+                AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (constDef.constInitVal.arrayValues != null) {
@@ -279,7 +279,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Local variable
             if (varDef.arraySize == null) {
                 // Scalar variable
-                AllocaInst alloca = new AllocaInst(IntegerType.I32, "%" + name);
+                AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (varDef.initVal != null && varDef.initVal.singleValue != null) {
@@ -293,7 +293,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Array variable
                 int size = evaluateConstExp(varDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
-                AllocaInst alloca = new AllocaInst(arrayType, "%" + name);
+                AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
                 
                 if (varDef.initVal != null && varDef.initVal.arrayValues != null) {
@@ -380,7 +380,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                     symbolTable.put(param.identifier.getContent(), arg);
                 } else {
                     // For scalar parameters, allocate and store
-                    AllocaInst alloca = new AllocaInst(arg.getType(), "%" + param.identifier.getContent() + ".addr");
+                    AllocaInst alloca = new AllocaInst(arg.getType(), nextTemp());
                     currentBlock.addInstruction(alloca);
                     
                     StoreInst store = new StoreInst(arg, alloca);
