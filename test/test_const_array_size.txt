@@ -1,0 +1,18 @@
+// Test case for const variable used in array size
+// This tests the fix for PrimaryExpLVal in evaluateConstExp
+
+const int maxn = 200004;
+const int size = 100;
+const int offset = 4;
+
+int main() {
+	// Test 1: Simple const reference
+	int v[maxn], w[maxn];
+	
+	// Test 2: Const in expressions
+	int arr1[size + offset];
+	int arr2[size * 2];
+	int arr3[(size - 10) / 2];
+	
+	return 0;
+}

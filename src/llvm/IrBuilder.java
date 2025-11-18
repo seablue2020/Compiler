@@ -1449,6 +1449,30 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             return ((PrimaryExpNumber) expr).number.value.getValue();
         } else if (expr instanceof PrimaryExpParen) {
             return evaluateConstExp(((PrimaryExpParen) expr).exp.addExp);
+        } else if (expr instanceof PrimaryExpLVal) {
+            // Handle LVal case - lookup constant value from symbol table
+            LVal lVal = ((PrimaryExpLVal) expr).lVal;
+            String varName = lVal.ident.getContent();
+            
+            // Look up in global symbol table (constants should be global)
+            Value value = globalSymbolTable.get(varName);
+            if (value instanceof GlobalValue) {
+                GlobalValue globalValue = (GlobalValue) value;
+                Value initializer = globalValue.getInitializer();
+                if (initializer instanceof ConstantInt) {
+                    return ((ConstantInt) initializer).getValue();
+                }
+            }
+            
+            // If not found in global table, try local symbol table
+            value = symbolTable.get(varName);
+            if (value instanceof GlobalValue) {
+                GlobalValue globalValue = (GlobalValue) value;
+                Value initializer = globalValue.getInitializer();
+                if (initializer instanceof ConstantInt) {
+                    return ((ConstantInt) initializer).getValue();
+                }
+            }
         }
         return 0;
     }
