@@ -66,8 +66,9 @@ public class Compiler {
                 errorWriter.close();
                 
                 // Create empty parser.txt
-                // FileWriter parserWriter = new FileWriter("parser.txt");
-                // parserWriter.close();
+                FileWriter parserWriter = new FileWriter("parser.txt");
+                parserWriter.close();
+
                 FileWriter symbolWriter = new FileWriter("symbol.txt");
                 symbolWriter.close();
                 
@@ -76,9 +77,10 @@ public class Compiler {
                 llvmWriter.close();
             } else {
                 // No errors - write to parser.txt
-                // AstPrinter printer = new AstPrinter("parser.txt");
-                // printer.print(compUnit);
-                // printer.close();
+                AstPrinter printer = new AstPrinter("parser.txt");
+                printer.print(compUnit);
+                printer.close();
+
                 FileWriter symbolWriter = new FileWriter("symbol.txt");
                 List<Symbol> symbols = analyzer.getAllSymbols();
                 for (Symbol symbol : symbols) {

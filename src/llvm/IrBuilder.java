@@ -240,7 +240,15 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         
         if (currentFunction == null || isStatic) {
             // Global or static variable
-            String globalName = currentFunction == null ? "@" + name : currentFunction.getName() + "." + name;
+            String globalName;
+            // 全局变量
+            if (currentBlock == null) {
+                globalName = "@" + name;
+            } else {
+                // Static variable inside function
+                // 为每个变量设置唯一名称，防止冲突
+                globalName = currentFunction.getName() + "_" + name + "_" + (globalCounter++);
+            }
             
             if (varDef.arraySize == null) {
                 // Scalar variable
@@ -1372,6 +1380,10 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     private int evaluateConstExp(ConstExp expr) {
         return evaluateConstExp(expr.addExp);
     }
+
+    private int evaluateConstExp(Exp expr) {
+        return evaluateConstExp(expr.addExp);
+    }
     
     private int evaluateConstExp(AddExp expr) {
         int result = evaluateConstExp(expr.mulExps.get(0));
@@ -1440,18 +1452,22 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             if (value instanceof GlobalValue) {
                 GlobalValue globalValue = (GlobalValue) value;
                 Value initializer = globalValue.getInitializer();
-                if (initializer instanceof ConstantInt) {
-                    return ((ConstantInt) initializer).getValue();
-                }
-            }
-
-            // If not found in global table, try local symbol table
-            value = symbolTable.get(varName);
-            if (value instanceof GlobalValue) {
-                GlobalValue globalValue = (GlobalValue) value;
-                Value initializer = globalValue.getInitializer();
-                if (initializer instanceof ConstantInt) {
-                    return ((ConstantInt) initializer).getValue();
+                // 处理数组访问
+                if (lVal.arrayIndex != null) {
+                    int index = evaluateConstExp(lVal.arrayIndex);
+                    if (initializer instanceof ConstantArray) {
+                        ConstantArray constArray = (ConstantArray) initializer;
+                        List<ConstantInt> elements = constArray.getElements();
+                        if (index >= 0 && index < elements.size()) {
+                            return elements.get(index).getValue();
+                        }
+                    }
+                    return 0;
+                } else {
+                    // 标量常量
+                    if (initializer instanceof ConstantInt) {
+                        return ((ConstantInt) initializer).getValue();
+                    }
                 }
             }
         }
