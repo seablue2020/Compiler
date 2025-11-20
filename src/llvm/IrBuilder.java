@@ -43,6 +43,10 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     // Global variable counter
     private int globalCounter = 0;
 
+    // 控制流上下文：当前条件成立/不成立时应跳转的目标块
+    private BasicBlock trueBlock = null;
+    private BasicBlock falseBlock = null;
+
     public IrBuilder(CompUnit compUnit) {
         this.compUnit = compUnit;
         this.module = new Module();
@@ -237,7 +241,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         
         if (currentFunction == null || isStatic) {
             // Global or static variable
-            String globalName = "@" + name;
+            String globalName = currentFunction == null ? "@" + name : currentFunction.getName() + "." + name;
             
             if (varDef.arraySize == null) {
                 // Scalar variable
@@ -562,30 +566,32 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         BasicBlock thenBlock = new BasicBlock(nextBlock());
         BasicBlock elseBlock = ifStmt.elseStmt != null ? new BasicBlock(nextBlock()) : null;
         BasicBlock mergeBlock = new BasicBlock(nextBlock());
-        
-        // Evaluate condition with short-circuit
-        Value condition = ifStmt.condition.accept(this);
-        
-        // Ensure condition is i1
-        condition = convertToBool(condition);
-        // Branch based on condition
-        if (elseBlock != null) {
-            BranchInst branch = new BranchInst(condition, thenBlock, elseBlock);
-            currentBlock.addInstruction(branch);
-        } else {
-            BranchInst branch = new BranchInst(condition, thenBlock, mergeBlock);
-            currentBlock.addInstruction(branch);
-        }
-        
-        // Build then block
+
+        // 设置上下文
+        // 如果没有else, false直接跳转到mergeBlock
+        this.trueBlock = thenBlock;
+        this.falseBlock = elseBlock != null ? elseBlock : mergeBlock;
+
+        // 访问Cond
+        // Cond 内部 (LOr/LAnd/Rel/Eq) 会读取 trueBlock/falseBlock 并生成 br 指令
+        Value val = ifStmt.condition.accept(this);
+        // 处理可能的叶子节点返回值 (例如 if(1) 或 if(a))
+        consumeConditionValue(val);
+
+        // 恢复上下文
+        this.trueBlock = null;
+        this.falseBlock = null;
+
+        // 生成then块
         currentFunction.addBasicBlock(thenBlock);
         currentBlock = thenBlock;
         ifStmt.thenStmt.accept(this);
+        // 如果 then 块没有返回/break/continue，需要跳到 mergeBlock
         if (!hasTerminator(currentBlock)) {
             currentBlock.addInstruction(new BranchInst(mergeBlock));
         }
         
-        // Build else block if exists
+        // 生成 Else 块 (如果有)
         if (elseBlock != null) {
             currentFunction.addBasicBlock(elseBlock);
             currentBlock = elseBlock;
@@ -595,7 +601,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             }
         }
         
-        // Continue with merge block
+        // 设置merge块
         currentFunction.addBasicBlock(mergeBlock);
         currentBlock = mergeBlock;
         
@@ -622,10 +628,18 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         currentBlock = condBlock;
         
         if (forStmt.condition != null) {
-            Value condition = forStmt.condition.accept(this);
-            condition = convertToBool(condition);
-            currentBlock.addInstruction(new BranchInst(condition, bodyBlock, exitBlock));
+            // 设置上下文
+            this.trueBlock = bodyBlock;
+            this.falseBlock = exitBlock;
+
+            Value val = forStmt.condition.accept(this);
+            consumeConditionValue(val);
+
+            // 恢复上下文
+            this.trueBlock = null;
+            this.falseBlock = null;
         } else {
+            // 无条件 (for(;;))，直接跳转到 body
             currentBlock.addInstruction(new BranchInst(bodyBlock));
         }
         
@@ -819,114 +833,81 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
     @Override
     public Value visitLOrExp(LOrExp expr) {
-        if (expr.landExps.size() == 1) {
-            return convertToBool(expr.landExps.get(0).accept(this));
-        }
-        
-        // Short-circuit evaluation
-        BasicBlock[] evalBlocks = new BasicBlock[expr.landExps.size()];
+        // 保存当前的falseBlock
+        BasicBlock finalFalseBlock = this.falseBlock;
+
         for (int i = 0; i < expr.landExps.size(); i++) {
-            evalBlocks[i] = new BasicBlock(nextBlock());
-        }
-        BasicBlock trueBlock = new BasicBlock(nextBlock());
-        BasicBlock falseBlock = new BasicBlock(nextBlock());
-        BasicBlock mergeBlock = new BasicBlock(nextBlock());
-        
-        // Evaluate first operand
-        Value first = expr.landExps.get(0).accept(this);
-        Value firstCmp = convertToBool(first);
-        currentBlock.addInstruction(new BranchInst(firstCmp, trueBlock, evalBlocks[1]));
-        
-        // Evaluate remaining operands
-        for (int i = 1; i < expr.landExps.size(); i++) {
-            currentFunction.addBasicBlock(evalBlocks[i]);
-            currentBlock = evalBlocks[i];
-            
-            Value operand = expr.landExps.get(i).accept(this);
-            Value cmp = convertToBool(operand);
-            
-            if (i < expr.landExps.size() - 1) {
-                currentBlock.addInstruction(new BranchInst(cmp, trueBlock, evalBlocks[i + 1]));
+            LAndExp landExp = expr.landExps.get(i);
+
+            if (i == expr.landExps.size() - 1) {
+                // 最后一项：
+                // 如果真 -> 跳全局 trueBlock
+                // 如果假 -> 跳全局 finalFalseBlock
+                this.falseBlock = finalFalseBlock;
+                Value val = landExp.accept(this);
+                consumeConditionValue(val); // 如果 landExp 返回了数值（如 if(a||b) 中的 b），手动跳转
             } else {
-                currentBlock.addInstruction(new BranchInst(cmp, trueBlock, falseBlock));
+                // 不是最后一项：
+                // 如果真 -> 跳全局 trueBlock (短路)
+                // 如果假 -> 跳下一个检查块
+                BasicBlock nextCheckBlock = new BasicBlock(nextBlock());
+
+                this.falseBlock = nextCheckBlock; // 修改上下文
+                Value val = landExp.accept(this);
+                consumeConditionValue(val); // 同样处理返回值
+
+                // 切换到下一个块
+                currentFunction.addBasicBlock(nextCheckBlock);
+                currentBlock = nextCheckBlock;
             }
         }
-        
-        // True block
-        currentFunction.addBasicBlock(trueBlock);
-        currentBlock = trueBlock;
-        currentBlock.addInstruction(new BranchInst(mergeBlock));
-        
-        // False block
-        currentFunction.addBasicBlock(falseBlock);
-        currentBlock = falseBlock;
-        currentBlock.addInstruction(new BranchInst(mergeBlock));
-        
-        // Merge block - phi node would go here in SSA form
-        currentFunction.addBasicBlock(mergeBlock);
-        currentBlock = mergeBlock;
-        
-        // For simplicity, we'll use a temp variable
-        AllocaInst resultAlloca = new AllocaInst(IntegerType.I1, nextTemp());
-        currentBlock.addInstruction(resultAlloca);
-        
-        // We need to store in each predecessor and load here
-        // This is simplified - proper SSA would use phi
-        // Just return true for now (simplified)
-        return ConstantInt.TRUE;
+
+        // 恢复上下文
+        this.falseBlock = finalFalseBlock;
+        return null; // 控制流指令不返回 Value
     }
 
+    /**
+     * 需要遵守短路求值的规则
+     * 将 1 转化成 2
+     * 1. if (cond1 && cond2)
+     * 2. if (cond1)
+     *        if (cond2)
+     */
     @Override
     public Value visitLAndExp(LAndExp expr) {
-        if (expr.eqExps.size() == 1) {
-            return convertToBool(expr.eqExps.get(0).accept(this));
-        }
-        
-        // Short-circuit evaluation
-        BasicBlock[] evalBlocks = new BasicBlock[expr.eqExps.size()];
+        // 保存当前的 trueBlock
+        BasicBlock finalTrueBlock = this.trueBlock;
+
         for (int i = 0; i < expr.eqExps.size(); i++) {
-            evalBlocks[i] = new BasicBlock(nextBlock());
-        }
-        BasicBlock trueBlock = new BasicBlock(nextBlock());
-        BasicBlock falseBlock = new BasicBlock(nextBlock());
-        BasicBlock mergeBlock = new BasicBlock(nextBlock());
-        
-        // Evaluate first operand
-        Value first = expr.eqExps.get(0).accept(this);
-        Value firstCmp = convertToBool(first);
-        currentBlock.addInstruction(new BranchInst(firstCmp, evalBlocks[1], falseBlock));
-        
-        // Evaluate remaining operands
-        for (int i = 1; i < expr.eqExps.size(); i++) {
-            currentFunction.addBasicBlock(evalBlocks[i]);
-            currentBlock = evalBlocks[i];
-            
-            Value operand = expr.eqExps.get(i).accept(this);
-            Value cmp = convertToBool(operand);
-            
-            if (i < expr.eqExps.size() - 1) {
-                currentBlock.addInstruction(new BranchInst(cmp, evalBlocks[i + 1], falseBlock));
+            EqExp eqExp = expr.eqExps.get(i);
+
+            if (i == expr.eqExps.size() - 1) {
+                // 最后一项：
+                // 如果真 -> 跳全局 finalTrueBlock
+                // 如果假 -> 跳全局 falseBlock
+                this.trueBlock = finalTrueBlock;
+                Value val = eqExp.accept(this);
+                consumeConditionValue(val);
             } else {
-                currentBlock.addInstruction(new BranchInst(cmp, trueBlock, falseBlock));
+                // 不是最后一项：
+                // 如果真 -> 跳下一个检查块
+                // 如果假 -> 跳全局 falseBlock (短路)
+                BasicBlock nextCheckBlock = new BasicBlock(nextBlock());
+
+                this.trueBlock = nextCheckBlock; // 修改上下文
+                Value val = eqExp.accept(this);
+                consumeConditionValue(val);
+
+                // 切换到下一个块
+                currentFunction.addBasicBlock(nextCheckBlock);
+                currentBlock = nextCheckBlock;
             }
         }
-        
-        // True block
-        currentFunction.addBasicBlock(trueBlock);
-        currentBlock = trueBlock;
-        currentBlock.addInstruction(new BranchInst(mergeBlock));
-        
-        // False block
-        currentFunction.addBasicBlock(falseBlock);
-        currentBlock = falseBlock;
-        currentBlock.addInstruction(new BranchInst(mergeBlock));
-        
-        // Merge block
-        currentFunction.addBasicBlock(mergeBlock);
-        currentBlock = mergeBlock;
-        
-        // Simplified - return true
-        return ConstantInt.TRUE;
+
+        // 恢复上下文
+        this.trueBlock = finalTrueBlock;
+        return null;
     }
 
     @Override
@@ -944,8 +925,14 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Keep boolean as i1 for branching and logical ops
             result = icmp;
         }
-        
-        return result;
+        // 检查上下文，如果是条件判断，立即跳转！
+        if (trueBlock != null && falseBlock != null) {
+            currentBlock.addInstruction(new BranchInst(result, trueBlock, falseBlock));
+            return null; // 已处理控制流，返回 null
+        }
+
+        // 如果不是条件上下文（理论上当前文法不存在这种情况，但为了健壮性保留）
+        return new ZextInst(result, IntegerType.I32, nextTemp());
     }
 
     @Override
@@ -971,8 +958,16 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Keep boolean as i1
             result = icmp;
         }
-        
-        return result;
+
+        // 关键点：因为 RelExp 也是 Cond 的一部分，计算完必须立刻跳转！
+        if (trueBlock != null && falseBlock != null) {
+            currentBlock.addInstruction(new BranchInst(result, trueBlock, falseBlock));
+            return null; // 已处理控制流
+        }
+
+        // 理论上在这套文法里不会走到这里，除非你支持 int x = a < b;
+        // 如果为了健壮性，可以返回 zext 后的 result
+        return new ZextInst(result, IntegerType.I32, nextTemp());
     }
 
     @Override
@@ -1489,5 +1484,25 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         IcmpInst cmp = new IcmpInst(IcmpInst.IcmpOp.NE, value, ConstantInt.ZERO, nextTemp());
         currentBlock.addInstruction(cmp);
         return cmp;
+    }
+
+    /**
+     * 辅助方法：处理条件的“叶子”情况。
+     * 如果子节点（如 AddExp）返回了一个具体的数值 (i32)，
+     * 我们需要在这里将其转化为跳转指令 (icmp ne 0 -> br)。
+     */
+    private void consumeConditionValue(Value val) {
+        if (val != null && trueBlock != null && falseBlock != null) {
+            // 将 i32 转换为 i1 (val != 0)
+            Value cond;
+            if (val.getType() instanceof IntegerType && ((IntegerType) val.getType()).getBits() == 1) {
+                cond = val;
+            } else {
+                cond = new IcmpInst(IcmpInst.IcmpOp.NE, val, ConstantInt.ZERO, nextTemp());
+                currentBlock.addInstruction((Instruction) cond);
+            }
+            // 生成跳转
+            currentBlock.addInstruction(new BranchInst(cond, trueBlock, falseBlock));
+        }
     }
 }
