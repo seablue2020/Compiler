@@ -4,7 +4,6 @@ import frontend.ast.*;
 import frontend.ast.Decl.*;
 import frontend.ast.Expr.*;
 import frontend.ast.Stmt.*;
-import frontend.TokenType;
 import llvm.instruction.*;
 import llvm.type.*;
 import llvm.value.*;
@@ -563,6 +562,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
     @Override
     public Value visitIfStmt(If ifStmt) {
+        // 条件为真，进入then块；为假，进入else块（如果有），否则进入merge块
         BasicBlock thenBlock = new BasicBlock(nextBlock());
         BasicBlock elseBlock = ifStmt.elseStmt != null ? new BasicBlock(nextBlock()) : null;
         BasicBlock mergeBlock = new BasicBlock(nextBlock());
@@ -912,9 +912,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
     @Override
     public Value visitEqExp(EqExp expr) {
+        // 备份当前的控制流上下文
+        BasicBlock savedTrue = this.trueBlock;
+        BasicBlock savedFalse = this.falseBlock;
+
+        // 清楚上下文，强制子节点返回数值，而不是生成跳转
+        this.trueBlock = null;
+        this.falseBlock = null;
+
+        // 计算左操作数
         Value result = expr.relExps.get(0).accept(this);
         
         for (int i = 0; i < expr.operators.size(); i++) {
+            // 计算右操作数
             Value right = expr.relExps.get(i + 1).accept(this);
             String op = expr.operators.get(i).getContent();
             
@@ -925,18 +935,36 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Keep boolean as i1 for branching and logical ops
             result = icmp;
         }
+
+        this.trueBlock = savedTrue;
+        this.falseBlock = savedFalse;
+
         // 检查上下文，如果是条件判断，立即跳转！
         if (trueBlock != null && falseBlock != null) {
-            currentBlock.addInstruction(new BranchInst(result, trueBlock, falseBlock));
+            Value boolResult = convertToBool(result);
+            currentBlock.addInstruction(new BranchInst(boolResult, trueBlock, falseBlock));
             return null; // 已处理控制流，返回 null
         }
 
-        // 如果不是条件上下文（理论上当前文法不存在这种情况，但为了健壮性保留）
-        return new ZextInst(result, IntegerType.I32, nextTemp());
+        if (result.getType() == IntegerType.I1) {
+            ZextInst zext = new ZextInst(result, IntegerType.I32, nextTemp());
+            currentBlock.addInstruction(zext);
+            return zext;
+        }
+
+        return result;
     }
 
     @Override
     public Value visitRelExp(RelExp expr) {
+        BasicBlock savedTrue = this.trueBlock;
+        BasicBlock savedFalse = this.falseBlock;
+
+        // 清楚上下文，强制子节点返回数值，而不是生成跳转
+        this.trueBlock = null;
+        this.falseBlock = null;
+
+        // 计算左操作数
         Value result = expr.addExps.get(0).accept(this);
         
         for (int i = 0; i < expr.operators.size(); i++) {
@@ -959,15 +987,23 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             result = icmp;
         }
 
+        this.trueBlock = savedTrue;
+        this.falseBlock = savedFalse;
+
         // 关键点：因为 RelExp 也是 Cond 的一部分，计算完必须立刻跳转！
         if (trueBlock != null && falseBlock != null) {
-            currentBlock.addInstruction(new BranchInst(result, trueBlock, falseBlock));
+            Value boolResult = convertToBool(result);
+            currentBlock.addInstruction(new BranchInst(boolResult, trueBlock, falseBlock));
             return null; // 已处理控制流
         }
 
-        // 理论上在这套文法里不会走到这里，除非你支持 int x = a < b;
-        // 如果为了健壮性，可以返回 zext 后的 result
-        return new ZextInst(result, IntegerType.I32, nextTemp());
+        if (result.getType() == IntegerType.I1) {
+            ZextInst zext = new ZextInst(result, IntegerType.I32, nextTemp());
+            currentBlock.addInstruction(zext);
+            return zext;
+        }
+
+        return result;
     }
 
     @Override
@@ -1017,56 +1053,6 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     public Value visitUnaryExpPrimary(UnaryExpPrimary expr) {
         return expr.primaryExp.accept(this);
     }
-
-//    @Override
-//    public Value visitUnaryExpFuncCall(UnaryExpFuncCall expr) {
-//        String funcName = "@" + expr.funcName.getContent();
-//
-//        // Check if it's a builtin
-//        if (funcName.equals("@getint") || funcName.equals("@putint") ||
-//            funcName.equals("@putch") || funcName.equals("@putstr")) {
-//            usedBuiltins.add(funcName);
-//        }
-//
-//        // Prepare arguments
-//        List<Value> args = new ArrayList<>();
-//        if (expr.funcRParams != null) {
-//            for (Exp param : expr.funcRParams.params) {
-//                args.add(param.accept(this));
-//            }
-//        }
-//
-//        // Determine function type
-//        ValueType returnType;
-//        if (funcName.equals("@getint")) {
-//            returnType = IntegerType.I32;
-//        } else if (funcName.equals("@putint") || funcName.equals("@putch") || funcName.equals("@putstr")) {
-//            returnType = VoidType.VOID;
-//        } else {
-//            // User-defined function - look it up from the function registry
-//            Function func = functionRegistry.get(funcName);
-//            if (func != null) {
-//                returnType = func.getFunctionType().getReturnType();
-//            } else {
-//                // Function not yet defined - default to i32 for forward references
-//                returnType = IntegerType.I32;
-//            }
-//        }
-//
-//        List<ValueType> paramTypes = new ArrayList<>();
-//        for (Value arg : args) {
-//            paramTypes.add(arg.getType());
-//        }
-//
-//        FunctionType funcType = new FunctionType(returnType, paramTypes);
-//        Value funcValue = new Value(funcType, funcName);
-//
-//        String resultName = returnType.isVoidType() ? "" : nextTemp();
-//        CallInst call = new CallInst(funcValue, args, resultName);
-//        currentBlock.addInstruction(call);
-//
-//        return call;
-//    }
 
     @Override
     public Value visitUnaryExpFuncCall(UnaryExpFuncCall expr) {
