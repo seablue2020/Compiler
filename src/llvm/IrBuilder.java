@@ -283,8 +283,12 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 
                 global.setInitializer(new ConstantArray(arrayType, elements));
                 module.addGlobalVariable(global);
+                // 静态局部变量不加入全局符号表
+                if (currentBlock == null) {
+                    globalSymbolTable.put(name, global);
+                }
+                // 只加入局部符号表
                 symbolTable.put(name, global);
-                globalSymbolTable.put(name, global);
             }
         } else {
             // Local variable
