@@ -769,31 +769,33 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         String formatStr = printfStmt.formatString.getContent();
         // Remove quotes
         formatStr = formatStr.substring(1, formatStr.length() - 1);
-        
+
+        // 先求值所有参数
+        List<Value> evaluatedArgs = new ArrayList<>();
+        for (Exp exp : printfStmt.args) {
+            evaluatedArgs.add(exp.accept(this));
+        }
+
         int argIndex = 0;
         for (int i = 0; i < formatStr.length(); i++) {
             char ch = formatStr.charAt(i);
-            
+
             if (ch == '%' && i + 1 < formatStr.length() && formatStr.charAt(i + 1) == 'd') {
-                // Integer placeholder
-                if (argIndex < printfStmt.args.size()) {
-                    Value arg = printfStmt.args.get(argIndex).accept(this);
-                    
-                    // Call putint
-                    usedBuiltins.add("@putint");
-                    List<ValueType> putintParams = new ArrayList<>();
-                    putintParams.add(IntegerType.I32);
-                    FunctionType putintType = new FunctionType(VoidType.VOID, putintParams);
-                    Value putintFunc = new Value(putintType, "@putint");
-                    
-                    List<Value> args = new ArrayList<>();
-                    args.add(arg);
-                    CallInst call = new CallInst(putintFunc, args, "");
-                    currentBlock.addInstruction(call);
-                    
-                    argIndex++;
-                }
-                i++; // Skip 'd'
+                // 用已经求好的参数，不要再 accept 了
+                Value arg = evaluatedArgs.get(argIndex++);
+
+                usedBuiltins.add("@putint");
+                List<ValueType> putintParams = new ArrayList<>();
+                putintParams.add(IntegerType.I32);
+                FunctionType putintType = new FunctionType(VoidType.VOID, putintParams);
+                Value putintFunc = new Value(putintType, "@putint");
+
+                List<Value> args = new ArrayList<>();
+                args.add(arg);
+                CallInst call = new CallInst(putintFunc, args, "");
+                currentBlock.addInstruction(call);
+
+                i++; // skip 'd'
             } else if (ch == '\\' && i + 1 < formatStr.length() && formatStr.charAt(i + 1) == 'n') {
                 // Newline
                 usedBuiltins.add("@putch");
