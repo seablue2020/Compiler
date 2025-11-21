@@ -262,8 +262,10 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 }
                 
                 module.addGlobalVariable(global);
+                if (currentBlock == null) {
+                    globalSymbolTable.put(name, global);
+                }
                 symbolTable.put(name, global);
-                globalSymbolTable.put(name, global);
             } else {
                 // Array variable
                 int size = evaluateConstExp(varDef.arraySize);
