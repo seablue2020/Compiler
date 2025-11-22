@@ -12,33 +12,33 @@ import llvm.value.constant.*;
 import java.util.*;
 
 public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt.Visitor<Value> {
-    
+
     private final CompUnit compUnit;
     private final Module module;
-    
+
     // Symbol table for tracking variables
     private final Map<String, Value> symbolTable = new HashMap<>();
     private final Map<String, Value> globalSymbolTable = new HashMap<>();
-    
+
     // Current function being built
     private Function currentFunction;
-    
+
     // Current basic block being built
     private BasicBlock currentBlock;
-    
+
     // Counter for generating unique names
     private int tempCounter = 0;
     private int blockCounter = 0;
-    
+
     // Stack to track loop contexts for break/continue
     private final Stack<LoopContext> loopStack = new Stack<>();
-    
+
     // Track which builtin functions are used
     private final Set<String> usedBuiltins = new HashSet<>();
-    
+
     // Registry to track defined functions and their types
     private final Map<String, Function> functionRegistry = new HashMap<>();
-    
+
     // Global variable counter
     private int globalCounter = 0;
 
@@ -50,7 +50,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         this.compUnit = compUnit;
         this.module = new Module();
     }
-    
+
     public Module build() {
         buildCompUnit();
         return module;
@@ -60,7 +60,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     private static class LoopContext {
         BasicBlock continueBlock;
         BasicBlock breakBlock;
-        
+
         LoopContext(BasicBlock continueBlock, BasicBlock breakBlock) {
             this.continueBlock = continueBlock;
             this.breakBlock = breakBlock;
@@ -71,12 +71,12 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     private String nextTemp() {
         return "%t" + (tempCounter++);
     }
-    
+
     // Generate unique block label
     private String nextBlock() {
         return "b" + (blockCounter++);
     }
-    
+
     // Generate unique global name
     private String nextGlobal(String base) {
         return "@" + base + "_" + (globalCounter++);
@@ -96,11 +96,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         // Process main function
         compUnit.mainFuncDef.accept(this);
-        
+
         // Add builtin function declarations
         addBuiltinDeclarations();
     }
-    
+
     private void addBuiltinDeclarations() {
         // Only add declarations for functions that are actually used
         if (usedBuiltins.contains("@getint")) {
@@ -108,7 +108,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             Function getint = new Function(getintType, "@getint", true);
             module.addFunction(getint);
         }
-        
+
         if (usedBuiltins.contains("@putint")) {
             List<ValueType> putintParams = new ArrayList<>();
             putintParams.add(IntegerType.I32);
@@ -116,7 +116,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             Function putint = new Function(putintType, "@putint", true);
             module.addFunction(putint);
         }
-        
+
         if (usedBuiltins.contains("@putch")) {
             List<ValueType> putchParams = new ArrayList<>();
             putchParams.add(IntegerType.I32);
@@ -124,7 +124,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             Function putch = new Function(putchType, "@putch", true);
             module.addFunction(putch);
         }
-        
+
         if (usedBuiltins.contains("@putstr")) {
             List<ValueType> putstrParams = new ArrayList<>();
             putstrParams.add(new PointerType(IntegerType.I32));
@@ -135,7 +135,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     }
 
     // ========== Decl Visitors ==========
-    
+
     @Override
     public Value visitConstDecl(ConstDecl constDecl) {
         for (ConstDef constDef : constDecl.constDefs) {
@@ -147,11 +147,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitConstDef(ConstDef constDef) {
         String name = constDef.identifier.getContent();
-        
+
         if (currentFunction == null) {
             // Global constant
             String globalName = "@" + name;
-            
+
             if (constDef.arraySize == null) {
                 // Scalar constant
                 int value = evaluateConstExp(constDef.constInitVal.singleValue);
@@ -165,7 +165,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 int size = evaluateConstExp(constDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
                 GlobalValue global = new GlobalValue(arrayType, globalName, true);
-                
+
                 List<ConstantInt> elements = new ArrayList<>();
                 if (constDef.constInitVal.arrayValues != null) {
                     for (ConstExp exp : constDef.constInitVal.arrayValues) {
@@ -176,7 +176,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 while (elements.size() < size) {
                     elements.add(ConstantInt.ZERO);
                 }
-                
+
                 global.setInitializer(new ConstantArray(arrayType, elements));
                 module.addGlobalVariable(global);
                 symbolTable.put(name, global);
@@ -188,11 +188,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Scalar constant
                 AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
-                
+
                 int value = evaluateConstExp(constDef.constInitVal.singleValue);
                 StoreInst store = new StoreInst(new ConstantInt(value), alloca);
                 currentBlock.addInstruction(store);
-                
+
                 symbolTable.put(name, alloca);
             } else {
                 // Array constant
@@ -200,29 +200,29 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
                 AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
-                
+
                 if (constDef.constInitVal.arrayValues != null) {
                     for (int i = 0; i < constDef.constInitVal.arrayValues.size(); i++) {
                         ConstExp exp = constDef.constInitVal.arrayValues.get(i);
                         int value = evaluateConstExp(exp);
-                        
+
                         // GEP to get element pointer
                         List<Value> indices = new ArrayList<>();
                         indices.add(ConstantInt.ZERO);
                         indices.add(new ConstantInt(i));
                         GetElementPtrInst gep = new GetElementPtrInst(alloca, indices, nextTemp());
                         currentBlock.addInstruction(gep);
-                        
+
                         // Store value
                         StoreInst store = new StoreInst(new ConstantInt(value), gep);
                         currentBlock.addInstruction(store);
                     }
                 }
-                
+
                 symbolTable.put(name, alloca);
             }
         }
-        
+
         return null;
     }
 
@@ -234,10 +234,10 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return null;
     }
-    
+
     private void visitVarDefWithContext(VarDef varDef, boolean isStatic) {
         String name = varDef.identifier.getContent();
-        
+
         if (currentFunction == null || isStatic) {
             // Global or static variable
             String globalName;
@@ -249,18 +249,18 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // 为每个变量设置唯一名称，防止冲突
                 globalName = currentFunction.getName() + "_" + name + "_" + (globalCounter++);
             }
-            
+
             if (varDef.arraySize == null) {
                 // Scalar variable
                 GlobalValue global = new GlobalValue(IntegerType.I32, globalName, false);
-                
+
                 if (varDef.initVal != null && varDef.initVal.singleValue != null) {
                     int value = evaluateConstExp(varDef.initVal.singleValue.addExp);
                     global.setInitializer(new ConstantInt(value));
                 } else {
                     global.setInitializer(ConstantInt.ZERO);
                 }
-                
+
                 module.addGlobalVariable(global);
                 if (currentBlock == null) {
                     globalSymbolTable.put(name, global);
@@ -271,7 +271,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 int size = evaluateConstExp(varDef.arraySize);
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
                 GlobalValue global = new GlobalValue(arrayType, globalName, false);
-                
+
                 List<ConstantInt> elements = new ArrayList<>();
                 if (varDef.initVal != null && varDef.initVal.arrayValues != null) {
                     for (Exp exp : varDef.initVal.arrayValues) {
@@ -282,7 +282,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 while (elements.size() < size) {
                     elements.add(ConstantInt.ZERO);
                 }
-                
+
                 global.setInitializer(new ConstantArray(arrayType, elements));
                 module.addGlobalVariable(global);
                 // 静态局部变量不加入全局符号表
@@ -298,13 +298,13 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 // Scalar variable
                 AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
-                
+
                 if (varDef.initVal != null && varDef.initVal.singleValue != null) {
                     Value initValue = varDef.initVal.singleValue.accept(this);
                     StoreInst store = new StoreInst(initValue, alloca);
                     currentBlock.addInstruction(store);
                 }
-                
+
                 symbolTable.put(name, alloca);
             } else {
                 // Array variable
@@ -312,25 +312,25 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 ArrayType arrayType = new ArrayType(IntegerType.I32, size);
                 AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
-                
+
                 if (varDef.initVal != null && varDef.initVal.arrayValues != null) {
                     for (int i = 0; i < varDef.initVal.arrayValues.size(); i++) {
                         Exp exp = varDef.initVal.arrayValues.get(i);
                         Value value = exp.accept(this);
-                        
+
                         // GEP to get element pointer
                         List<Value> indices = new ArrayList<>();
                         indices.add(ConstantInt.ZERO);
                         indices.add(new ConstantInt(i));
                         GetElementPtrInst gep = new GetElementPtrInst(alloca, indices, nextTemp());
                         currentBlock.addInstruction(gep);
-                        
+
                         // Store value
                         StoreInst store = new StoreInst(value, gep);
                         currentBlock.addInstruction(store);
                     }
                 }
-                
+
                 symbolTable.put(name, alloca);
             }
         }
@@ -346,11 +346,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitFuncDef(FuncDef funcDef) {
         String funcName = "@" + funcDef.identifier.getContent();
-        
+
         // Determine return type
-        ValueType returnType = funcDef.funcType.getContent().equals("void") ? 
-                              VoidType.VOID : IntegerType.I32;
-        
+        ValueType returnType = funcDef.funcType.getContent().equals("void") ?
+                VoidType.VOID : IntegerType.I32;
+
         // Determine parameter types
         List<ValueType> paramTypes = new ArrayList<>();
         if (funcDef.funcFParams != null) {
@@ -362,36 +362,36 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 }
             }
         }
-        
+
         FunctionType funcType = new FunctionType(returnType, paramTypes);
         currentFunction = new Function(funcType, funcName, false);
-        
+
         // Register the function in the function registry
         functionRegistry.put(funcName, currentFunction);
-        
+
         // Save old symbol table
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
         symbolTable.clear();
-        
+
         // Add parameters
         if (funcDef.funcFParams != null) {
             for (int i = 0; i < funcDef.funcFParams.funcFParams.size(); i++) {
                 FuncFParam param = funcDef.funcFParams.funcFParams.get(i);
-                Argument arg = new Argument(paramTypes.get(i), "%" + param.identifier.getContent(), i);
+                Argument arg = new Argument(paramTypes.get(i), "%" + param.identifier.getContent() + ".arg", i);
                 currentFunction.addArgument(arg);
             }
         }
-        
+
         // Create entry block
         currentBlock = new BasicBlock(nextBlock());
         currentFunction.addBasicBlock(currentBlock);
-        
+
         // Allocate space for parameters and store them
         if (funcDef.funcFParams != null) {
             for (int i = 0; i < funcDef.funcFParams.funcFParams.size(); i++) {
                 FuncFParam param = funcDef.funcFParams.funcFParams.get(i);
                 Argument arg = currentFunction.getArguments().get(i);
-                
+
                 if (param.isArray) {
                     // For array parameters, use the argument directly (it's already a pointer)
                     symbolTable.put(param.identifier.getContent(), arg);
@@ -399,18 +399,18 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                     // For scalar parameters, allocate and store
                     AllocaInst alloca = new AllocaInst(arg.getType(), "%" + param.identifier.getContent() + ".addr");
                     currentBlock.addInstruction(alloca);
-                    
+
                     StoreInst store = new StoreInst(arg, alloca);
                     currentBlock.addInstruction(store);
-                    
+
                     symbolTable.put(param.identifier.getContent(), alloca);
                 }
             }
         }
-        
+
         // Build function body
         funcDef.funcBody.accept(this);
-        
+
         // Add default return if needed
         if (currentBlock != null && !hasTerminator(currentBlock)) {
             if (returnType.isVoidType()) {
@@ -419,15 +419,15 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 currentBlock.addInstruction(new ReturnInst(ConstantInt.ZERO));
             }
         }
-        
+
         module.addFunction(currentFunction);
-        
+
         // Restore symbol table
         symbolTable.clear();
         symbolTable.putAll(oldSymbolTable);
         currentFunction = null;
         currentBlock = null;
-        
+
         return null;
     }
 
@@ -446,40 +446,40 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitMainFuncDef(MainFuncDef mainFuncDef) {
         String funcName = "@main";
-        
+
         FunctionType funcType = new FunctionType(IntegerType.I32, new ArrayList<>());
         currentFunction = new Function(funcType, funcName, false);
-        
+
         // Register the function in the function registry
         functionRegistry.put(funcName, currentFunction);
-        
+
         // Save old symbol table
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
         symbolTable.clear();
-        
+
         // Create entry block
         currentBlock = new BasicBlock(nextBlock());
         currentFunction.addBasicBlock(currentBlock);
-        
+
         // Build function body
         mainFuncDef.funcBody.accept(this);
-        
+
         // Add default return if needed
         if (currentBlock != null && !hasTerminator(currentBlock)) {
             currentBlock.addInstruction(new ReturnInst(ConstantInt.ZERO));
         }
-        
+
         module.addFunction(currentFunction);
-        
+
         // Restore symbol table
         symbolTable.clear();
         symbolTable.putAll(oldSymbolTable);
         currentFunction = null;
         currentBlock = null;
-        
+
         return null;
     }
-    
+
     private boolean hasTerminator(BasicBlock block) {
         List<Instruction> insts = block.getInstructions();
         if (insts.isEmpty()) return false;
@@ -488,17 +488,17 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     }
 
     // ========== Stmt Visitors ==========
-    
+
     @Override
     public Value visitBlock(Block block) {
         // Save symbol table
         Map<String, Value> savedSymbols = new HashMap<>(symbolTable);
-        
+
         for (BlockItem item : block.items) {
             if (currentBlock == null || hasTerminator(currentBlock)) {
                 break; // Don't process unreachable code
             }
-            
+
             item.accept(new frontend.ast.BlockItemVisitor<Value>() {
                 @Override
                 public Value visitDecl(Decl decl) {
@@ -511,29 +511,29 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 }
             });
         }
-        
+
         // Restore symbol table
         symbolTable.clear();
         symbolTable.putAll(savedSymbols);
-        
+
         return null;
     }
 
     @Override
     public Value visitAssignment(Assignment assignment) {
         Value rvalue = assignment.exp.accept(this);
-        
+
         String varName = assignment.lVal.ident.getContent();
         Value pointer = lookupVariable(varName);
-        
+
         if (assignment.lVal.arrayIndex != null) {
             // Array element assignment
             Value index = assignment.lVal.arrayIndex.accept(this);
-            
+
             // Check if pointer is array type or pointer type
             ValueType ptrType = pointer.getType();
             List<Value> indices = new ArrayList<>();
-            
+
             if (ptrType instanceof PointerType) {
                 PointerType pointerType = (PointerType) ptrType;
                 if (pointerType.getPointToType() instanceof ArrayType) {
@@ -553,16 +553,16 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 indices.add(ConstantInt.ZERO);
                 indices.add(index);
             }
-            
+
             GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
             currentBlock.addInstruction(gep);
-            
+
             pointer = gep;
         }
-        
+
         StoreInst store = new StoreInst(rvalue, pointer);
         currentBlock.addInstruction(store);
-        
+
         return null;
     }
 
@@ -604,7 +604,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         if (!hasTerminator(currentBlock)) {
             currentBlock.addInstruction(new BranchInst(mergeBlock));
         }
-        
+
         // 生成 Else 块 (如果有)
         if (elseBlock != null) {
             currentFunction.addBasicBlock(elseBlock);
@@ -614,11 +614,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 currentBlock.addInstruction(new BranchInst(mergeBlock));
             }
         }
-        
+
         // 设置merge块
         currentFunction.addBasicBlock(mergeBlock);
         currentBlock = mergeBlock;
-        
+
         return null;
     }
 
@@ -628,19 +628,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         if (forStmt.initStmt != null) {
             forStmt.initStmt.accept(this);
         }
-        
+
         BasicBlock condBlock = new BasicBlock(nextBlock());
         BasicBlock bodyBlock = new BasicBlock(nextBlock());
         BasicBlock updateBlock = new BasicBlock(nextBlock());
         BasicBlock exitBlock = new BasicBlock(nextBlock());
-        
+
         // Jump to condition
         currentBlock.addInstruction(new BranchInst(condBlock));
-        
+
         // Build condition block
         currentFunction.addBasicBlock(condBlock);
         currentBlock = condBlock;
-        
+
         if (forStmt.condition != null) {
             // 设置上下文
             this.trueBlock = bodyBlock;
@@ -656,10 +656,10 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // 无条件 (for(;;))，直接跳转到 body
             currentBlock.addInstruction(new BranchInst(bodyBlock));
         }
-        
+
         // Push loop context
         loopStack.push(new LoopContext(updateBlock, exitBlock));
-        
+
         // Build body block
         currentFunction.addBasicBlock(bodyBlock);
         currentBlock = bodyBlock;
@@ -667,7 +667,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         if (!hasTerminator(currentBlock)) {
             currentBlock.addInstruction(new BranchInst(updateBlock));
         }
-        
+
         // Build update block
         currentFunction.addBasicBlock(updateBlock);
         currentBlock = updateBlock;
@@ -675,14 +675,14 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             forStmt.updateStmt.accept(this);
         }
         currentBlock.addInstruction(new BranchInst(condBlock));
-        
+
         // Pop loop context
         loopStack.pop();
-        
+
         // Continue with exit block
         currentFunction.addBasicBlock(exitBlock);
         currentBlock = exitBlock;
-        
+
         return null;
     }
 
@@ -691,20 +691,20 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         for (int i = 0; i < forstmt.lVals.size(); i++) {
             LVal lVal = forstmt.lVals.get(i);
             Exp exp = forstmt.exps.get(i);
-            
+
             Value rvalue = exp.accept(this);
-            
+
             String varName = lVal.ident.getContent();
             Value pointer = lookupVariable(varName);
-            
+
             if (lVal.arrayIndex != null) {
                 // Array element assignment
                 Value index = lVal.arrayIndex.accept(this);
-                
+
                 // Check if pointer is array type or pointer type
                 ValueType ptrType = pointer.getType();
                 List<Value> indices = new ArrayList<>();
-                
+
                 if (ptrType instanceof PointerType) {
                     PointerType pointerType = (PointerType) ptrType;
                     if (pointerType.getPointToType() instanceof ArrayType) {
@@ -724,13 +724,13 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                     indices.add(ConstantInt.ZERO);
                     indices.add(index);
                 }
-                
+
                 GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
                 currentBlock.addInstruction(gep);
-                
+
                 pointer = gep;
             }
-            
+
             StoreInst store = new StoreInst(rvalue, pointer);
             currentBlock.addInstruction(store);
         }
@@ -805,12 +805,12 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 putchParams.add(IntegerType.I32);
                 FunctionType putchType = new FunctionType(VoidType.VOID, putchParams);
                 Value putchFunc = new Value(putchType, "@putch");
-                
+
                 List<Value> args = new ArrayList<>();
                 args.add(new ConstantInt(10)); // '\n' = 10
                 CallInst call = new CallInst(putchFunc, args, "");
                 currentBlock.addInstruction(call);
-                
+
                 i++; // Skip 'n'
             } else {
                 // Regular character
@@ -819,19 +819,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 putchParams.add(IntegerType.I32);
                 FunctionType putchType = new FunctionType(VoidType.VOID, putchParams);
                 Value putchFunc = new Value(putchType, "@putch");
-                
+
                 List<Value> args = new ArrayList<>();
                 args.add(new ConstantInt((int) ch));
                 CallInst call = new CallInst(putchFunc, args, "");
                 currentBlock.addInstruction(call);
             }
         }
-        
+
         return null;
     }
 
     // ========== Expr Visitors ==========
-    
+
     @Override
     public Value visitExp(Exp expr) {
         return expr.addExp.accept(this);
@@ -888,7 +888,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
      * 将 1 转化成 2
      * 1. if (cond1 && cond2)
      * 2. if (cond1)
-     *        if (cond2)
+     * if (cond2)
      */
     @Override
     public Value visitLAndExp(LAndExp expr) {
@@ -938,16 +938,16 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         // 计算左操作数
         Value result = expr.relExps.get(0).accept(this);
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             // 计算右操作数
             Value right = expr.relExps.get(i + 1).accept(this);
             String op = expr.operators.get(i).getContent();
-            
+
             IcmpInst.IcmpOp icmpOp = op.equals("==") ? IcmpInst.IcmpOp.EQ : IcmpInst.IcmpOp.NE;
             IcmpInst icmp = new IcmpInst(icmpOp, result, right, nextTemp());
             currentBlock.addInstruction(icmp);
-            
+
             // Keep boolean as i1 for branching and logical ops
             result = icmp;
         }
@@ -982,23 +982,32 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         // 计算左操作数
         Value result = expr.addExps.get(0).accept(this);
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             Value right = expr.addExps.get(i + 1).accept(this);
             String op = expr.operators.get(i).getContent();
-            
+
             IcmpInst.IcmpOp icmpOp;
             switch (op) {
-                case "<": icmpOp = IcmpInst.IcmpOp.SLT; break;
-                case ">": icmpOp = IcmpInst.IcmpOp.SGT; break;
-                case "<=": icmpOp = IcmpInst.IcmpOp.SLE; break;
-                case ">=": icmpOp = IcmpInst.IcmpOp.SGE; break;
-                default: icmpOp = IcmpInst.IcmpOp.EQ;
+                case "<":
+                    icmpOp = IcmpInst.IcmpOp.SLT;
+                    break;
+                case ">":
+                    icmpOp = IcmpInst.IcmpOp.SGT;
+                    break;
+                case "<=":
+                    icmpOp = IcmpInst.IcmpOp.SLE;
+                    break;
+                case ">=":
+                    icmpOp = IcmpInst.IcmpOp.SGE;
+                    break;
+                default:
+                    icmpOp = IcmpInst.IcmpOp.EQ;
             }
-            
+
             IcmpInst icmp = new IcmpInst(icmpOp, result, right, nextTemp());
             currentBlock.addInstruction(icmp);
-            
+
             // Keep boolean as i1
             result = icmp;
         }
@@ -1025,43 +1034,50 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     @Override
     public Value visitAddExp(AddExp expr) {
         Value result = expr.mulExps.get(0).accept(this);
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             Value right = expr.mulExps.get(i + 1).accept(this);
             String op = expr.operators.get(i).getContent();
-            
+
             BinaryInst.BinaryOp binaryOp = op.equals("+") ? BinaryInst.BinaryOp.ADD : BinaryInst.BinaryOp.SUB;
             BinaryInst binary = new BinaryInst(binaryOp, result, right, nextTemp());
             currentBlock.addInstruction(binary);
-            
+
             result = binary;
         }
-        
+
         return result;
     }
 
     @Override
     public Value visitMulExp(MulExp expr) {
         Value result = expr.unaryExps.get(0).accept(this);
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             Value right = expr.unaryExps.get(i + 1).accept(this);
             String op = expr.operators.get(i).getContent();
-            
+
             BinaryInst.BinaryOp binaryOp;
             switch (op) {
-                case "*": binaryOp = BinaryInst.BinaryOp.MUL; break;
-                case "/": binaryOp = BinaryInst.BinaryOp.SDIV; break;
-                case "%": binaryOp = BinaryInst.BinaryOp.SREM; break;
-                default: binaryOp = BinaryInst.BinaryOp.MUL;
+                case "*":
+                    binaryOp = BinaryInst.BinaryOp.MUL;
+                    break;
+                case "/":
+                    binaryOp = BinaryInst.BinaryOp.SDIV;
+                    break;
+                case "%":
+                    binaryOp = BinaryInst.BinaryOp.SREM;
+                    break;
+                default:
+                    binaryOp = BinaryInst.BinaryOp.MUL;
             }
-            
+
             BinaryInst binary = new BinaryInst(binaryOp, result, right, nextTemp());
             currentBlock.addInstruction(binary);
-            
+
             result = binary;
         }
-        
+
         return result;
     }
 
@@ -1216,7 +1232,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     public Value visitUnaryExpOp(UnaryExpOp expr) {
         Value operand = expr.unaryExp.accept(this);
         String op = expr.op.operator.getContent();
-        
+
         if (op.equals("+")) {
             return operand;
         } else if (op.equals("-")) {
@@ -1228,14 +1244,14 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             Value boolVal = convertToBool(operand);
             IcmpInst cmp = new IcmpInst(IcmpInst.IcmpOp.EQ, boolVal, ConstantInt.FALSE, nextTemp());
             currentBlock.addInstruction(cmp);
-            
+
             // Extend back to i32
             ZextInst zext = new ZextInst(cmp, IntegerType.I32, nextTemp());
             currentBlock.addInstruction(zext);
-            
+
             return zext;
         }
-        
+
         return operand;
     }
 
@@ -1264,15 +1280,15 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     public Value visitLVal(LVal expr) {
         String varName = expr.ident.getContent();
         Value pointer = lookupVariable(varName);
-        
+
         if (expr.arrayIndex != null) {
             // Array element access
             Value index = expr.arrayIndex.accept(this);
-            
+
             // Check if pointer is array type or pointer type
             ValueType ptrType = pointer.getType();
             List<Value> indices = new ArrayList<>();
-            
+
             if (ptrType instanceof PointerType) {
                 PointerType pointerType = (PointerType) ptrType;
                 if (pointerType.getPointToType() instanceof ArrayType) {
@@ -1292,17 +1308,17 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 indices.add(ConstantInt.ZERO);
                 indices.add(index);
             }
-            
+
             GetElementPtrInst gep = new GetElementPtrInst(pointer, indices, nextTemp());
             currentBlock.addInstruction(gep);
-            
+
             pointer = gep;
         }
-        
+
         // Load the value
         LoadInst load = new LoadInst(pointer, nextTemp());
         currentBlock.addInstruction(load);
-        
+
         return load;
     }
 
@@ -1331,7 +1347,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     }
 
     // ========== Helper Methods ==========
-    
+
     // Extract LVal from expression hierarchy (for array-to-pointer decay detection)
     private LVal extractLVal(Exp exp) {
         if (exp == null || exp.addExp == null) {
@@ -1339,7 +1355,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return extractLVal(exp.addExp);
     }
-    
+
     private LVal extractLVal(AddExp exp) {
         if (exp == null || exp.mulExps == null || exp.mulExps.isEmpty()) {
             return null;
@@ -1350,7 +1366,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return extractLVal(exp.mulExps.get(0));
     }
-    
+
     private LVal extractLVal(MulExp exp) {
         if (exp == null || exp.unaryExps == null || exp.unaryExps.isEmpty()) {
             return null;
@@ -1361,21 +1377,21 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return extractLVal(exp.unaryExps.get(0));
     }
-    
+
     private LVal extractLVal(UnaryExp exp) {
         if (exp instanceof UnaryExpPrimary) {
             return extractLVal(((UnaryExpPrimary) exp).primaryExp);
         }
         return null;
     }
-    
+
     private LVal extractLVal(PrimaryExp exp) {
         if (exp instanceof PrimaryExpLVal) {
             return ((PrimaryExpLVal) exp).lVal;
         }
         return null;
     }
-    
+
     // Look up variable in symbol table (checks local first, then global)
     private Value lookupVariable(String name) {
         Value value = symbolTable.get(name);
@@ -1384,7 +1400,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return value;
     }
-    
+
     private int evaluateConstExp(ConstExp expr) {
         return evaluateConstExp(expr.addExp);
     }
@@ -1392,41 +1408,47 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     private int evaluateConstExp(Exp expr) {
         return evaluateConstExp(expr.addExp);
     }
-    
+
     private int evaluateConstExp(AddExp expr) {
         int result = evaluateConstExp(expr.mulExps.get(0));
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             int right = evaluateConstExp(expr.mulExps.get(i + 1));
             String op = expr.operators.get(i).getContent();
-            
+
             if (op.equals("+")) {
                 result += right;
             } else {
                 result -= right;
             }
         }
-        
+
         return result;
     }
-    
+
     private int evaluateConstExp(MulExp expr) {
         int result = evaluateConstExp(expr.unaryExps.get(0));
-        
+
         for (int i = 0; i < expr.operators.size(); i++) {
             int right = evaluateConstExp(expr.unaryExps.get(i + 1));
             String op = expr.operators.get(i).getContent();
-            
+
             switch (op) {
-                case "*": result *= right; break;
-                case "/": result /= right; break;
-                case "%": result %= right; break;
+                case "*":
+                    result *= right;
+                    break;
+                case "/":
+                    result /= right;
+                    break;
+                case "%":
+                    result %= right;
+                    break;
             }
         }
-        
+
         return result;
     }
-    
+
     private int evaluateConstExp(UnaryExp expr) {
         if (expr instanceof UnaryExpPrimary) {
             return evaluateConstExp(((UnaryExpPrimary) expr).primaryExp);
@@ -1434,7 +1456,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             UnaryExpOp opExpr = (UnaryExpOp) expr;
             int operand = evaluateConstExp(opExpr.unaryExp);
             String op = opExpr.op.operator.getContent();
-            
+
             if (op.equals("-")) {
                 return -operand;
             } else if (op.equals("!")) {
@@ -1444,7 +1466,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return 0;
     }
-    
+
     private int evaluateConstExp(PrimaryExp expr) {
         if (expr instanceof PrimaryExpNumber) {
             return ((PrimaryExpNumber) expr).number.value.getValue();
@@ -1481,7 +1503,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         }
         return 0;
     }
-    
+
     private Value convertToBool(Value value) {
         if (value.getType() instanceof IntegerType) {
             IntegerType intType = (IntegerType) value.getType();
@@ -1489,7 +1511,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 return value;
             }
         }
-        
+
         // Compare with zero
         IcmpInst cmp = new IcmpInst(IcmpInst.IcmpOp.NE, value, ConstantInt.ZERO, nextTemp());
         currentBlock.addInstruction(cmp);
