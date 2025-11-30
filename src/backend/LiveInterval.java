@@ -9,6 +9,7 @@ public class LiveInterval implements Comparable<LiveInterval> {
     public int end;
     public String assignedReg; // 分配的寄存器，null表示溢出到栈
     public int spillOffset;    // 溢出到栈的偏移量
+    public boolean crossesCall; // 是否跨越函数调用
 
     public LiveInterval(Value value, int start, int end) {
         this.value = value;
@@ -16,6 +17,7 @@ public class LiveInterval implements Comparable<LiveInterval> {
         this.end = end;
         this.assignedReg = null;
         this.spillOffset = -1;
+        this.crossesCall = false;
     }
 
     @Override

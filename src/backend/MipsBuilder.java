@@ -147,25 +147,31 @@ public class MipsBuilder {
         }
     }
 
+    // 记录参数对应的 alloca 指令（用于优化）
+    private Map<Argument, AllocaInst> argToAlloca = new HashMap<>();
+
     /**
      * 生成函数代码
      */
     private void emitFunction(Function function) {
         currentFunction = function;
         String funcName = function.getName().substring(1); // 去掉@符号
+        
+        // 清空参数到 alloca 的映射
+        argToAlloca.clear();
 
         // 进行寄存器分配
         RegisterAllocator allocator = new RegisterAllocator();
         allocResult = allocator.allocate(function);
         currentStackSize = allocResult.totalStackSize;
+        
+        // 分析参数到 alloca 的映射（用于优化）
+        analyzeArgToAlloca(function);
 
         code.emitLabel(funcName);
 
-        // 函数序言
+        // 函数序言（包含参数保存）
         emitPrologue(function);
-
-        // 保存函数参数到栈
-        saveArguments(function);
 
         // 生成基本块代码
         for (BasicBlock bb : function.getBasicBlocks()) {
@@ -173,6 +179,30 @@ public class MipsBuilder {
         }
 
         code.emitNewLine();
+    }
+    
+    /**
+     * 分析参数到 alloca 的映射
+     * 识别模式: alloca + store arg -> alloca
+     */
+    private void analyzeArgToAlloca(Function function) {
+        List<Argument> args = function.getArguments();
+        if (args.isEmpty()) return;
+        
+        // 查找第一个基本块中的 store 指令
+        BasicBlock entryBlock = function.getBasicBlocks().get(0);
+        for (Instruction inst : entryBlock.getInstructions()) {
+            if (inst instanceof StoreInst) {
+                StoreInst store = (StoreInst) inst;
+                Value value = store.getValue();
+                Value pointer = store.getPointer();
+                
+                // 如果是 store 参数到 alloca
+                if (value instanceof Argument && pointer instanceof AllocaInst) {
+                    argToAlloca.put((Argument) value, (AllocaInst) pointer);
+                }
+            }
+        }
     }
 
     /**
@@ -200,10 +230,23 @@ public class MipsBuilder {
             offset -= 4;
         }
 
-        // 保存参数 $a0-$a3 到栈上（如果有函数调用）
+        // 保存参数：优先保存到对应的 alloca 位置，否则保存到 argOffset
         List<Argument> args = function.getArguments();
         for (int i = 0; i < Math.min(4, args.size()); i++) {
             Argument arg = args.get(i);
+            
+            // 检查是否有对应的 alloca
+            AllocaInst alloca = argToAlloca.get(arg);
+            if (alloca != null) {
+                // 直接保存到 alloca 的位置
+                Integer allocaOffset = allocResult.allocaOffsets.get(alloca);
+                if (allocaOffset != null) {
+                    code.emitLine("sw $a" + i + ", " + allocaOffset + "($sp)");
+                    continue;
+                }
+            }
+            
+            // 否则保存到 argOffset（如果存在）
             if (allocResult.argOffsets.containsKey(arg)) {
                 int argOffset = allocResult.argOffsets.get(arg);
                 code.emitLine("sw $a" + i + ", " + argOffset + "($sp)");
@@ -235,20 +278,6 @@ public class MipsBuilder {
         // 释放栈空间
         if (currentStackSize > 0) {
             emitAddi("$sp", "$sp", currentStackSize);
-        }
-    }
-
-    /**
-     * 保存函数参数
-     */
-    private void saveArguments(Function function) {
-        List<Argument> args = function.getArguments();
-        for (int i = 0; i < args.size() && i < 4; i++) {
-            Argument arg = args.get(i);
-            Integer offset = allocResult.allocaOffsets.get(arg);
-            if (offset != null) {
-                code.emitLine("sw $a" + i + ", " + offset + "($sp)");
-            }
         }
     }
 
@@ -302,6 +331,13 @@ public class MipsBuilder {
     private void emitStore(StoreInst inst) {
         Value value = inst.getValue();
         Value pointer = inst.getPointer();
+        
+        // 优化：跳过 "store 参数到 alloca" 的指令（已在序言中处理）
+        if (value instanceof Argument && pointer instanceof AllocaInst) {
+            if (argToAlloca.get(value) == pointer) {
+                return; // 已在函数序言中处理
+            }
+        }
 
         String valueReg = loadValueToReg(value, "$t8");
         

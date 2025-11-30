@@ -77,6 +77,26 @@ public class RegisterAllocator {
 
         LivenessAnalyzer analyzer = new LivenessAnalyzer(function, instNumbers);
         List<LiveInterval> intervals = analyzer.analyze();
+        
+        // 收集所有函数调用的位置
+        Set<Integer> callPositions = new HashSet<>();
+        for (BasicBlock bb : function.getBasicBlocks()) {
+            for (Instruction inst : bb.getInstructions()) {
+                if (inst instanceof CallInst) {
+                    callPositions.add(instNumbers.get(inst));
+                }
+            }
+        }
+        
+        // 标记跨越函数调用的活跃区间
+        for (LiveInterval interval : intervals) {
+            for (int callPos : callPositions) {
+                if (interval.start < callPos && interval.end > callPos) {
+                    interval.crossesCall = true;
+                    break;
+                }
+            }
+        }
 
         // 3. 处理alloca指令 - 这些分配在栈上，不需要寄存器
         // 偏移从0开始，向上增长
@@ -137,10 +157,11 @@ public class RegisterAllocator {
      * @return 当前栈偏移量（包含溢出区）
      */
     private int linearScanAllocation(List<LiveInterval> intervals, AllocationResult result, int startOffset) {
-        // 空闲寄存器池
-        Set<String> freeRegs = new LinkedHashSet<>();
-        Collections.addAll(freeRegs, TEMP_REGS);
-        Collections.addAll(freeRegs, SAVED_REGS);
+        // 空闲寄存器池 - 分开管理 $t 和 $s 寄存器
+        Set<String> freeTempRegs = new LinkedHashSet<>();
+        Set<String> freeSavedRegs = new LinkedHashSet<>();
+        Collections.addAll(freeTempRegs, TEMP_REGS);
+        Collections.addAll(freeSavedRegs, SAVED_REGS);
 
         // 活跃区间列表（按结束点排序）
         List<LiveInterval> active = new ArrayList<>();
@@ -156,23 +177,42 @@ public class RegisterAllocator {
                 if (interval.end < current.start) {
                     // 区间已过期，释放寄存器
                     if (interval.assignedReg != null) {
-                        freeRegs.add(interval.assignedReg);
+                        if (interval.assignedReg.startsWith("$t")) {
+                            freeTempRegs.add(interval.assignedReg);
+                        } else if (interval.assignedReg.startsWith("$s")) {
+                            freeSavedRegs.add(interval.assignedReg);
+                        }
                     }
                     iter.remove();
                 }
             }
 
             // 2. 分配寄存器
-            if (!freeRegs.isEmpty()) {
-                // 优先使用临时寄存器，减少保存开销
-                String reg = selectRegister(freeRegs);
-                freeRegs.remove(reg);
+            String reg = null;
+            
+            if (current.crossesCall) {
+                // 跨越函数调用的值必须使用 $s 寄存器
+                if (!freeSavedRegs.isEmpty()) {
+                    reg = freeSavedRegs.iterator().next();
+                    freeSavedRegs.remove(reg);
+                }
+            } else {
+                // 不跨越函数调用的值优先使用 $t 寄存器
+                if (!freeTempRegs.isEmpty()) {
+                    reg = freeTempRegs.iterator().next();
+                    freeTempRegs.remove(reg);
+                } else if (!freeSavedRegs.isEmpty()) {
+                    reg = freeSavedRegs.iterator().next();
+                    freeSavedRegs.remove(reg);
+                }
+            }
+            
+            if (reg != null) {
                 current.assignedReg = reg;
                 result.valueToReg.put(current.value, reg);
 
                 // 记录使用的保存寄存器
-                
-                if (reg.startsWith("%s")) {
+                if (reg.startsWith("$s")) {
                     result.usedSavedRegs.add(reg);
                 }
 
@@ -181,28 +221,45 @@ public class RegisterAllocator {
                 // 按结束点排序
                 active.sort(Comparator.comparingInt(a -> a.end));
             } else {
-                // 没有空闲寄存器，需要溢出
-                // 选择结束最晚的区间溢出
-                LiveInterval spillCandidate = active.get(active.size() - 1);
-                if (spillCandidate.end > current.end) {
+                // 没有合适的空闲寄存器，需要溢出
+                // 对于跨越调用的值，只考虑溢出其他跨越调用的值
+                LiveInterval spillCandidate = null;
+                
+                if (current.crossesCall) {
+                    // 从 active 中找一个使用 $s 寄存器且结束最晚的
+                    for (int i = active.size() - 1; i >= 0; i--) {
+                        LiveInterval candidate = active.get(i);
+                        if (candidate.assignedReg != null && candidate.assignedReg.startsWith("$s")) {
+                            spillCandidate = candidate;
+                            break;
+                        }
+                    }
+                } else {
+                    // 选择结束最晚的区间
+                    if (!active.isEmpty()) {
+                        spillCandidate = active.get(active.size() - 1);
+                    }
+                }
+                
+                if (spillCandidate != null && spillCandidate.end > current.end) {
                     // 溢出spillCandidate，将其寄存器给current
                     current.assignedReg = spillCandidate.assignedReg;
                     result.valueToReg.put(current.value, current.assignedReg);
                     result.valueToReg.remove(spillCandidate.value);
 
-                    spillOffset += 4;
                     spillCandidate.assignedReg = null;
                     spillCandidate.spillOffset = spillOffset;
                     result.valueToSpill.put(spillCandidate.value, spillOffset);
+                    spillOffset += 4;
 
                     active.remove(spillCandidate);
                     active.add(current);
                     active.sort(Comparator.comparingInt(a -> a.end));
                 } else {
                     // 溢出current
-                    spillOffset += 4;
                     current.spillOffset = spillOffset;
                     result.valueToSpill.put(current.value, spillOffset);
+                    spillOffset += 4;
                 }
             }
         }
