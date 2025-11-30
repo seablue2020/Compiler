@@ -17,6 +17,8 @@ public class MipsBuilder {
     private final MipsCode code = new MipsCode();
     private RegisterAllocator.AllocationResult allocResult;
     private int currentStackSize;
+    // 追踪 $sp 相对于函数入口时的额外偏移（用于函数调用时传递额外参数）
+    private int spAdjustment = 0;
     // 收集使用到的getint, putint, putch, putstr等内置函数
     private Set<String> usedBuiltins = new HashSet<>();
     private Function currentFunction;
@@ -159,6 +161,9 @@ public class MipsBuilder {
         
         // 清空参数到 alloca 的映射
         argToAlloca.clear();
+        
+        // 重置 sp 调整量
+        spAdjustment = 0;
 
         // 进行寄存器分配
         RegisterAllocator allocator = new RegisterAllocator();
@@ -652,13 +657,22 @@ public class MipsBuilder {
         // 保存调用者保存的寄存器（$t0-$t9, $a0-$a3）
         // 简化处理：只保存$a0-$a3如果有参数的话
 
-        // 传递额外参数（第5个及以后）- 从右到左压栈
+        // 传递额外参数（第5个及以后）
+        // 关键：在每次修改 $sp 后，必须同步更新 spAdjustment
+        // 这样 loadValueToReg 计算偏移时才能得到正确的值
+        int extraArgsSpace = 0;
         if (args.size() > 4) {
+            // 从最后一个参数开始倒序压栈
             for (int i = args.size() - 1; i >= 4; i--) {
                 Value arg = args.get(i);
+                // 加载参数值（此时 spAdjustment 用于调整偏移）
                 String argReg = loadValueToReg(arg, "$t8");
+                // 压栈
                 emitAddi("$sp", "$sp", -4);
                 code.emitLine("sw " + argReg + ", 0($sp)");
+                // 关键：更新 spAdjustment 以便后续 loadValueToReg 正确计算偏移
+                spAdjustment += 4;
+                extraArgsSpace += 4;
             }
         }
         
@@ -675,9 +689,10 @@ public class MipsBuilder {
         code.emitLine("jal " + calleeName);
 
         // 恢复栈指针（如果有额外参数）
-        if (args.size() > 4) {
-            int extraArgs = args.size() - 4;
-            emitAddi("$sp", "$sp", extraArgs * 4);
+        if (extraArgsSpace > 0) {
+            emitAddi("$sp", "$sp", extraArgsSpace);
+            // 恢复 spAdjustment
+            spAdjustment -= extraArgsSpace;
         }
 
         // 保存返回值
@@ -809,7 +824,8 @@ public class MipsBuilder {
                 // 前4个参数
                 if (allocResult.argOffsets.containsKey(arg)) {
                     // 参数已保存到栈上，从栈加载
-                    int offset = allocResult.argOffsets.get(arg);
+                    // 需要加上 spAdjustment 来调整偏移
+                    int offset = allocResult.argOffsets.get(arg) + spAdjustment;
                     code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
                     return tempReg;
                 } else {
@@ -818,7 +834,8 @@ public class MipsBuilder {
                 }
             } else if (argIndex >= 4) {
                 // 第5个及以后的参数在调用者栈帧中
-                int callerOffset = currentStackSize + (argIndex - 4) * 4;
+                // 需要加上 spAdjustment 来调整偏移
+                int callerOffset = currentStackSize + spAdjustment + (argIndex - 4) * 4;
                 code.emitLine("lw " + tempReg + ", " + callerOffset + "($sp)");
                 return tempReg;
             }
@@ -834,10 +851,11 @@ public class MipsBuilder {
         Integer spillOffset = allocResult.valueToSpill.get(value);
         if (spillOffset != null) {
             if (spillOffset >= 0) {
-                code.emitLine("lw " + tempReg + ", " + spillOffset + "($sp)");
+                // 需要加上 spAdjustment 来调整偏移
+                code.emitLine("lw " + tempReg + ", " + (spillOffset + spAdjustment) + "($sp)");
             } else {
                 // 负偏移表示在调用者栈帧
-                code.emitLine("lw " + tempReg + ", " + (currentStackSize - spillOffset) + "($sp)");
+                code.emitLine("lw " + tempReg + ", " + (currentStackSize + spAdjustment - spillOffset) + "($sp)");
             }
             return tempReg;
         }
@@ -845,7 +863,8 @@ public class MipsBuilder {
         // 检查是否是alloca
         Integer allocaOffset = allocResult.allocaOffsets.get(value);
         if (allocaOffset != null) {
-            code.emitLine("lw " + tempReg + ", " + allocaOffset + "($sp)");
+            // 需要加上 spAdjustment 来调整偏移
+            code.emitLine("lw " + tempReg + ", " + (allocaOffset + spAdjustment) + "($sp)");
             return tempReg;
         }
 
@@ -867,7 +886,8 @@ public class MipsBuilder {
     private void storeIfSpilled(Value value, String reg) {
         Integer spillOffset = allocResult.valueToSpill.get(value);
         if (spillOffset != null && spillOffset >= 0) {
-            code.emitLine("sw " + reg + ", " + spillOffset + "($sp)");
+            // 需要加上 spAdjustment 来调整偏移
+            code.emitLine("sw " + reg + ", " + (spillOffset + spAdjustment) + "($sp)");
         }
     }
 
