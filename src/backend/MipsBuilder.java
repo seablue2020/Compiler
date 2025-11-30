@@ -184,16 +184,30 @@ public class MipsBuilder {
             emitAddi("$sp", "$sp", -currentStackSize);
         }
 
-        // 保存$ra到栈顶
-        code.emitLine("sw $ra, " + (currentStackSize - 4) + "($sp)");
+        // 只在需要时保存 $ra
+        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+            int raOffset = currentStackSize - 4;
+            code.emitLine("sw $ra, " + raOffset + "($sp)");
+        }
 
         // 保存使用的$s寄存器
-        int offset = currentStackSize - 8;
-        List<String> sortedRegs = new ArrayList<>(allocResult.usedSavedRegs);
-        Collections.sort(sortedRegs);
-        for (String reg : sortedRegs) {
+        int offset = currentStackSize - 4;
+        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+            offset -= 4; // $ra 已经占用了一个位置
+        }
+        for (String reg : allocResult.usedSavedRegs) {
             code.emitLine("sw " + reg + ", " + offset + "($sp)");
             offset -= 4;
+        }
+
+        // 保存参数 $a0-$a3 到栈上（如果有函数调用）
+        List<Argument> args = function.getArguments();
+        for (int i = 0; i < Math.min(4, args.size()); i++) {
+            Argument arg = args.get(i);
+            if (allocResult.argOffsets.containsKey(arg)) {
+                int argOffset = allocResult.argOffsets.get(arg);
+                code.emitLine("sw $a" + i + ", " + argOffset + "($sp)");
+            }
         }
     }
 
@@ -201,17 +215,22 @@ public class MipsBuilder {
      * 生成函数尾声
      */
     private void emitEpilogue(Function function) {
-        // 恢复使用的$s寄存器
-        int offset = currentStackSize - 8;
-        List<String> sortedRegs = new ArrayList<>(allocResult.usedSavedRegs);
-        Collections.sort(sortedRegs);
-        for (String reg : sortedRegs) {
+        // 恢复 $s 寄存器（逆序）
+        int offset = currentStackSize - 4;
+        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+            offset -= 4;
+        }
+        List<String> savedRegs = new ArrayList<>(allocResult.usedSavedRegs);
+        for (String reg : savedRegs) {
             code.emitLine("lw " + reg + ", " + offset + "($sp)");
             offset -= 4;
         }
 
-        // 恢复$ra
-        code.emitLine("lw $ra, " + (currentStackSize - 4) + "($sp)");
+        // 恢复 $ra
+        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+            int raOffset = currentStackSize - 4;
+            code.emitLine("lw $ra, " + raOffset + "($sp)");
+        }
 
         // 释放栈空间
         if (currentStackSize > 0) {
@@ -722,18 +741,30 @@ public class MipsBuilder {
         // 因为参数被保存到栈上(saveArguments)，需要从栈上加载
         if (value instanceof Argument) {
             Argument arg = (Argument) value;
-            int index = arg.getIndex();
-            if (index < 4) {
-                Integer offset = allocResult.allocaOffsets.get(arg);
-                if (offset != null) {
+            int argIndex = -1;
+            List<Argument> args = currentFunction.getArguments();
+            for (int i = 0; i < args.size(); i++) {
+                if (args.get(i) == arg) {
+                    argIndex = i;
+                    break;
+                }
+            }
+            
+            if (argIndex >= 0 && argIndex < 4) {
+                // 前4个参数
+                if (allocResult.argOffsets.containsKey(arg)) {
+                    // 参数已保存到栈上，从栈加载
+                    int offset = allocResult.argOffsets.get(arg);
                     code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
                     return tempReg;
+                } else {
+                    // 参数还在 $a 寄存器中
+                    return "$a" + argIndex;
                 }
-                return "$a" + index;
-            } else {
-                // 参数在栈上（调用者栈帧）
-                int offset = currentStackSize + (index - 4) * 4;
-                code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
+            } else if (argIndex >= 4) {
+                // 第5个及以后的参数在调用者栈帧中
+                int callerOffset = currentStackSize + (argIndex - 4) * 4;
+                code.emitLine("lw " + tempReg + ", " + callerOffset + "($sp)");
                 return tempReg;
             }
         }

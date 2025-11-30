@@ -17,7 +17,7 @@ public class RegisterAllocator {
 
     // 可用的临时寄存器 $t0-$t9
     private static final String[] TEMP_REGS = {
-            "$t0", "$t1", "$t2", "$t3", "$t4", "$t5", "$t6", "$t7", "$t8", "$t9"
+            "$t0", "$t1", "$t2", "$t3", "$t4", "$t5", "$t6", "$t7"
     };
 
     // 可用的保存寄存器 $s0-$s7
@@ -30,10 +30,12 @@ public class RegisterAllocator {
         public Map<Value, String> valueToReg = new HashMap<>();       // 值到寄存器的映射
         public Map<Value, Integer> valueToSpill = new HashMap<>();    // 值到栈偏移的映射（相对于$sp的正偏移）
         public Map<Value, Integer> allocaOffsets = new HashMap<>();   // alloca指令的栈偏移（相对于$sp的正偏移）
+        public Map<Argument, Integer> argOffsets = new HashMap<>();   // 参数保存位置（前4个参数如果需要保存）
         public int totalStackSize = 0;                                 // 总栈大小
         public int localVarsSize = 0;                                  // 局部变量区大小
         public int spillAreaOffset = 0;                                // 溢出区起始偏移
         public Set<String> usedSavedRegs = new LinkedHashSet<>();     // 使用的保存寄存器（保持插入顺序）
+        public boolean hasFunctionCall = false;                       // 是否有函数调用（决定是否保存$ra）
     }
 
     /**
@@ -52,6 +54,17 @@ public class RegisterAllocator {
      */
     public AllocationResult allocate(Function function) {
         AllocationResult result = new AllocationResult();
+
+        // 检查是否有函数调用
+        for (BasicBlock bb : function.getBasicBlocks()) {
+            for (Instruction inst : bb.getInstructions()) {
+                if (inst instanceof CallInst) {
+                    result.hasFunctionCall = true;
+                    break;
+                }
+            }
+            if (result.hasFunctionCall) break;
+        }
 
         // 1. 计算指令编号
         Map<Instruction, Integer> instNumbers = new HashMap<>();
@@ -80,18 +93,21 @@ public class RegisterAllocator {
             }
         }
 
-        // 4. 处理函数参数 - 前4个在$a0-$a3，其余在栈上
+        // 4. 处理函数参数
+        // 前4个参数通过$a0-$a3 传递，如果函数内部有调用其他函数，需要保存这些参数
+        // 第5个及以后的参数在调用者栈帧中
         List<Argument> args = function.getArguments();
         for (int i = 0; i < args.size(); i++) {
             Argument arg = args.get(i);
             if (i < 4) {
-                // 参数在$a0-$a3，需要将它们保存到栈上
-                result.allocaOffsets.put(arg, localOffset);
-                localOffset += 4;
-            } else {
-                // 参数在栈上，调用者的栈帧中（负偏移表示在调用者栈帧）
-                result.valueToSpill.put(arg, -(i - 4 + 1) * 4);
+                // 前4个参数：如果有函数调用，需要保存到栈上
+                if (result.hasFunctionCall) {
+                    result.argOffsets.put(arg, localOffset);
+                    localOffset += 4;
+                }
+                // 否则直接使用 $a0-$a3，不需要保存
             }
+            // 第5个及以后的参数在调用者栈帧中，不需要在被调用者栈帧分配空间 
         }
         result.localVarsSize = localOffset;
         result.spillAreaOffset = localOffset;
@@ -101,7 +117,10 @@ public class RegisterAllocator {
 
         // 6. 计算总栈大小
         // 栈布局: [局部变量 + 参数保存] [溢出区] [$s寄存器] [$ra]
-        int savedRegsSize = result.usedSavedRegs.size() * 4 + 4; // +4 for $ra
+        int savedRegsSize = result.usedSavedRegs.size() * 4; 
+        if (result.hasFunctionCall || !function.getName().equals("main")) {
+            savedRegsSize += 4; // $ra
+        }
         result.totalStackSize = spillEnd + savedRegsSize;
         
         // 对齐到8字节
@@ -118,11 +137,9 @@ public class RegisterAllocator {
      * @return 当前栈偏移量（包含溢出区）
      */
     private int linearScanAllocation(List<LiveInterval> intervals, AllocationResult result, int startOffset) {
-        // 空闲寄存器池 - 不使用$t8和$t9，它们用于临时操作
+        // 空闲寄存器池
         Set<String> freeRegs = new LinkedHashSet<>();
-        for (int i = 0; i < 8; i++) {
-            freeRegs.add("$t" + i);
-        }
+        Collections.addAll(freeRegs, TEMP_REGS);
         Collections.addAll(freeRegs, SAVED_REGS);
 
         // 活跃区间列表（按结束点排序）
@@ -147,18 +164,16 @@ public class RegisterAllocator {
 
             // 2. 分配寄存器
             if (!freeRegs.isEmpty()) {
-                // 有空闲寄存器，分配一个
-                String reg = freeRegs.iterator().next();
+                // 优先使用临时寄存器，减少保存开销
+                String reg = selectRegister(freeRegs);
                 freeRegs.remove(reg);
                 current.assignedReg = reg;
                 result.valueToReg.put(current.value, reg);
 
                 // 记录使用的保存寄存器
-                for (String s : SAVED_REGS) {
-                    if (s.equals(reg)) {
-                        result.usedSavedRegs.add(reg);
-                        break;
-                    }
+                
+                if (reg.startsWith("%s")) {
+                    result.usedSavedRegs.add(reg);
                 }
 
                 // 添加到活跃列表
@@ -193,6 +208,20 @@ public class RegisterAllocator {
         }
         
         return spillOffset;
+    }
+
+    /**
+     * 选择寄存器 - 优先使用临时寄存器
+     */
+    private String selectRegister(Set<String> freeRegs) {
+        // 优先选择 $t 寄存器
+        for (String reg : freeRegs) {
+            if (reg.startsWith("$t")) {
+                return reg;
+            }
+        }
+        // 否则选择 $s 寄存器
+        return freeRegs.iterator().next();
     }
 
     /**
