@@ -1,0 +1,55 @@
+.macro PUTINT()
+    li $v0, 1
+    syscall
+.end_macro
+
+.macro PUTCH()
+    li $v0, 11
+    syscall
+.end_macro
+
+.text
+    jal main
+f:
+    addiu $sp, $sp, -12
+    sw $ra, 8($sp)
+    sw $a0, 4($sp)
+    sw $t0, 0($sp)
+    lw $t1, 0($sp)
+    sll $t2, $t1, 1
+    move $v0, $t2
+    lw $ra, 8($sp)
+    addiu $sp, $sp, 12
+    jr $ra
+
+main:
+    addiu $sp, $sp, -8
+    sw $ra, 4($sp)
+    li $t8, 6
+    sw $t8, 0($sp)
+    lw $t0, 0($sp)
+    li $t9, 5
+    sgt $t1, $t0, $t9
+    move $t2, $t1
+    sne $t3, $t2, $zero
+    bne $t3, $zero, main_b2
+    j main_b3
+main_b2:
+    lw $t4, 0($sp)
+    li $t9, 1
+    addu $t5, $t4, $t9
+    sw $t5, 0($sp)
+    j main_b3
+main_b3:
+    lw $t6, 0($sp)
+    move $a0, $t6
+    jal f
+    move $t7, $v0
+    move $a0, $t7
+    PUTINT()
+    li $a0, 10
+    PUTCH()
+    move $v0, $zero
+    li $v0, 10
+    syscall
+
