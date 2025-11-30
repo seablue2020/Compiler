@@ -27,6 +27,7 @@ public class Function extends User {
 
     public void addBasicBlock(BasicBlock bb) {
         basicBlocks.add(bb);
+        bb.setParent(this);
     }
 
     public List<BasicBlock> getBasicBlocks() {
@@ -39,6 +40,28 @@ public class Function extends User {
 
     public FunctionType getFunctionType() {
         return (FunctionType) type;
+    }
+    
+    /**
+     * 打印控制流图信息（用于调试）
+     */
+    public String printCFG() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("CFG for ").append(name).append(":\n");
+        for (BasicBlock bb : basicBlocks) {
+            sb.append("  ").append(bb.getName()).append(":\n");
+            sb.append("    predecessors: ");
+            for (BasicBlock pred : bb.getPredecessors()) {
+                sb.append(pred.getName()).append(" ");
+            }
+            sb.append("\n");
+            sb.append("    successors: ");
+            for (BasicBlock succ : bb.getSuccessors()) {
+                sb.append(succ.getName()).append(" ");
+            }
+            sb.append("\n");
+        }
+        return sb.toString();
     }
 
     @Override

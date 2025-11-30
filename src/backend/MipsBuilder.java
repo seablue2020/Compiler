@@ -1,4 +1,817 @@
 package backend;
 
+import llvm.Module;
+import llvm.Value;
+import llvm.instruction.*;
+import llvm.type.*;
+import llvm.value.*;
+import llvm.value.constant.*;
+
+import java.util.*;
+
+/**
+ * MIPS代码生成器
+ * 将LLVM IR翻译为MIPS汇编代码
+ */
 public class MipsBuilder {
+    private final MipsCode code = new MipsCode();
+    private RegisterAllocator.AllocationResult allocResult;
+    private int currentStackSize;
+    // 收集使用到的getint, putint, putch, putstr等内置函数
+    private Set<String> usedBuiltins = new HashSet<>();
+    private Function currentFunction;
+
+    /**
+     * 生成整个模块的MIPS代码
+     */
+    public String emitModule(Module module) {
+        // 1. 收集使用的内置函数
+        collectBuiltins(module);
+
+        // 2. 输出宏定义
+        emitMacros();
+
+        // 3. 输出数据段
+        emitDataSection(module);
+
+        // 4. 输出代码段
+        emitTextSection(module);
+
+        return code.toString();
+    }
+
+    /**
+     * 收集使用的内置函数
+     */
+    private void collectBuiltins(Module module) {
+        for (Function func : module.functions) {
+            if (func.isBuiltin()) {
+                usedBuiltins.add(func.getName());
+            }
+        }
+    }
+
+    /**
+     * 输出宏定义
+     */
+    private void emitMacros() {
+        if (usedBuiltins.contains("@getint")) {
+            code.emitDirective(".macro GETINT()");
+            code.emitLine("li $v0, 5");
+            code.emitLine("syscall");
+            code.emitDirective(".end_macro");
+            code.emitNewLine();
+        }
+        if (usedBuiltins.contains("@putint")) {
+            code.emitDirective(".macro PUTINT()");
+            code.emitLine("li $v0, 1");
+            code.emitLine("syscall");
+            code.emitDirective(".end_macro");
+            code.emitNewLine();
+        }
+        if (usedBuiltins.contains("@putch")) {
+            code.emitDirective(".macro PUTCH()");
+            code.emitLine("li $v0, 11");
+            code.emitLine("syscall");
+            code.emitDirective(".end_macro");
+            code.emitNewLine();
+        }
+        if (usedBuiltins.contains("@putstr")) {
+            code.emitDirective(".macro PUTSTR()");
+            code.emitLine("li $v0, 4");
+            code.emitLine("syscall");
+            code.emitDirective(".end_macro");
+            code.emitNewLine();
+        }
+    }
+
+    /**
+     * 输出数据段
+     */
+    private void emitDataSection(Module module) {
+        if (!module.globalVariables.isEmpty()) {
+            code.emitDirective(".data");
+
+            for (GlobalValue global : module.globalVariables) {
+                String name = global.getName().substring(1); // 去掉@符号
+                Value init = global.getInitializer();
+                ValueType valueType = global.getValueType();
+
+                if (valueType instanceof ArrayType) {
+                    ArrayType arrayType = (ArrayType) valueType;
+                    code.emitLabel(name);
+                    if (init instanceof ConstantArray) {
+                        ConstantArray arr = (ConstantArray) init;
+                        List<ConstantInt> elements = arr.getElements();
+                        if (elements == null || elements.isEmpty()) {
+                            // zeroinitializer
+                            int size = arrayType.getNumElements() * 4;
+                            code.emitLine(".space " + size);
+                        } else {
+                            StringBuilder sb = new StringBuilder(".word ");
+                            for (int i = 0; i < elements.size(); i++) {
+                                if (i > 0) sb.append(", ");
+                                sb.append(elements.get(i).getValue());
+                            }
+                            code.emitRaw("    " + sb.toString());
+                        }
+                    } else {
+                        int size = arrayType.getNumElements() * 4;
+                        code.emitLine(".space " + size);
+                    }
+                } else {
+                    // 标量变量
+                    code.emitLabel(name);
+                    if (init instanceof ConstantInt) {
+                        code.emitLine(".word " + ((ConstantInt) init).getValue());
+                    } else {
+                        code.emitLine(".word 0");
+                    }
+                }
+            }
+            code.emitNewLine();
+        }
+    }
+
+    /**
+     * 输出代码段
+     */
+    private void emitTextSection(Module module) {
+        code.emitDirective(".text");
+        code.emitLine("jal main"); // 程序入口
+
+        for (Function func : module.functions) {
+            if (!func.isBuiltin()) {
+                emitFunction(func);
+            }
+        }
+    }
+
+    /**
+     * 生成函数代码
+     */
+    private void emitFunction(Function function) {
+        currentFunction = function;
+        String funcName = function.getName().substring(1); // 去掉@符号
+
+        // 进行寄存器分配
+        RegisterAllocator allocator = new RegisterAllocator();
+        allocResult = allocator.allocate(function);
+        currentStackSize = allocResult.totalStackSize;
+
+        code.emitLabel(funcName);
+
+        // 函数序言
+        emitPrologue(function);
+
+        // 保存函数参数到栈
+        saveArguments(function);
+
+        // 生成基本块代码
+        for (BasicBlock bb : function.getBasicBlocks()) {
+            emitBasicBlock(bb, function);
+        }
+
+        code.emitNewLine();
+    }
+
+    /**
+     * 生成函数序言
+     */
+    private void emitPrologue(Function function) {
+        // 分配栈空间
+        if (currentStackSize > 0) {
+            emitAddi("$sp", "$sp", -currentStackSize);
+        }
+
+        // 保存$ra到栈顶
+        code.emitLine("sw $ra, " + (currentStackSize - 4) + "($sp)");
+
+        // 保存使用的$s寄存器
+        int offset = currentStackSize - 8;
+        List<String> sortedRegs = new ArrayList<>(allocResult.usedSavedRegs);
+        Collections.sort(sortedRegs);
+        for (String reg : sortedRegs) {
+            code.emitLine("sw " + reg + ", " + offset + "($sp)");
+            offset -= 4;
+        }
+    }
+
+    /**
+     * 生成函数尾声
+     */
+    private void emitEpilogue(Function function) {
+        // 恢复使用的$s寄存器
+        int offset = currentStackSize - 8;
+        List<String> sortedRegs = new ArrayList<>(allocResult.usedSavedRegs);
+        Collections.sort(sortedRegs);
+        for (String reg : sortedRegs) {
+            code.emitLine("lw " + reg + ", " + offset + "($sp)");
+            offset -= 4;
+        }
+
+        // 恢复$ra
+        code.emitLine("lw $ra, " + (currentStackSize - 4) + "($sp)");
+
+        // 释放栈空间
+        if (currentStackSize > 0) {
+            emitAddi("$sp", "$sp", currentStackSize);
+        }
+    }
+
+    /**
+     * 保存函数参数
+     */
+    private void saveArguments(Function function) {
+        List<Argument> args = function.getArguments();
+        for (int i = 0; i < args.size() && i < 4; i++) {
+            Argument arg = args.get(i);
+            Integer offset = allocResult.allocaOffsets.get(arg);
+            if (offset != null) {
+                code.emitLine("sw $a" + i + ", " + offset + "($sp)");
+            }
+        }
+    }
+
+    /**
+     * 生成基本块代码
+     */
+    private void emitBasicBlock(BasicBlock bb, Function function) {
+        String funcName = function.getName().substring(1);
+        String bbName = bb.getName();
+        
+        // 不输出第一个基本块的标签（它紧跟在函数名后面）
+        if (!bb.equals(function.getBasicBlocks().get(0))) {
+            code.emitLabel(funcName + "_" + bbName);
+        }
+
+        for (Instruction inst : bb.getInstructions()) {
+            emitInstruction(inst, function);
+        }
+    }
+
+    /**
+     * 生成指令代码
+     */
+    private void emitInstruction(Instruction inst, Function function) {
+        if (inst instanceof AllocaInst) {
+            // alloca指令不生成代码，空间在函数序言中分配
+        } else if (inst instanceof StoreInst) {
+            emitStore((StoreInst) inst);
+        } else if (inst instanceof LoadInst) {
+            emitLoad((LoadInst) inst);
+        } else if (inst instanceof BinaryInst) {
+            emitBinary((BinaryInst) inst);
+        } else if (inst instanceof IcmpInst) {
+            emitIcmp((IcmpInst) inst);
+        } else if (inst instanceof BranchInst) {
+            emitBranch((BranchInst) inst, function);
+        } else if (inst instanceof ReturnInst) {
+            emitReturn((ReturnInst) inst, function);
+        } else if (inst instanceof CallInst) {
+            emitCall((CallInst) inst);
+        } else if (inst instanceof GetElementPtrInst) {
+            emitGep((GetElementPtrInst) inst);
+        } else if (inst instanceof ZextInst) {
+            emitZext((ZextInst) inst);
+        }
+    }
+
+    /**
+     * 生成store指令
+     */
+    private void emitStore(StoreInst inst) {
+        Value value = inst.getValue();
+        Value pointer = inst.getPointer();
+
+        String valueReg = loadValueToReg(value, "$t8");
+        
+        if (pointer instanceof GlobalValue) {
+            String name = pointer.getName().substring(1);
+            code.emitLine("la $t9, " + name);
+            code.emitLine("sw " + valueReg + ", 0($t9)");
+        } else if (pointer instanceof AllocaInst) {
+            int offset = allocResult.allocaOffsets.get(pointer);
+            code.emitLine("sw " + valueReg + ", " + offset + "($sp)");
+        } else if (pointer instanceof Argument) {
+            Integer offset = allocResult.allocaOffsets.get(pointer);
+            if (offset != null) {
+                code.emitLine("sw " + valueReg + ", " + offset + "($sp)");
+            } else {
+                Integer spillOffset = allocResult.valueToSpill.get(pointer);
+                if (spillOffset != null && spillOffset < 0) {
+                    // 参数在调用者栈帧中
+                    code.emitLine("sw " + valueReg + ", " + (currentStackSize - spillOffset) + "($sp)");
+                }
+            }
+        } else if (pointer instanceof GetElementPtrInst) {
+            String ptrReg = loadValueToReg(pointer, "$t9");
+            code.emitLine("sw " + valueReg + ", 0(" + ptrReg + ")");
+        } else {
+            String ptrReg = loadValueToReg(pointer, "$t9");
+            code.emitLine("sw " + valueReg + ", 0(" + ptrReg + ")");
+        }
+    }
+
+    /**
+     * 生成load指令
+     */
+    private void emitLoad(LoadInst inst) {
+        Value pointer = inst.getPointer();
+        String destReg = getRegOrTemp(inst, "$t8");
+
+        if (pointer instanceof GlobalValue) {
+            String name = pointer.getName().substring(1);
+            code.emitLine("la $t9, " + name);
+            code.emitLine("lw " + destReg + ", 0($t9)");
+        } else if (pointer instanceof AllocaInst) {
+            int offset = allocResult.allocaOffsets.get(pointer);
+            code.emitLine("lw " + destReg + ", " + offset + "($sp)");
+        } else if (pointer instanceof Argument) {
+            Integer offset = allocResult.allocaOffsets.get(pointer);
+            if (offset != null) {
+                code.emitLine("lw " + destReg + ", " + offset + "($sp)");
+            } else {
+                Integer spillOffset = allocResult.valueToSpill.get(pointer);
+                if (spillOffset != null && spillOffset < 0) {
+                    code.emitLine("lw " + destReg + ", " + (currentStackSize - spillOffset) + "($sp)");
+                }
+            }
+        } else if (pointer instanceof GetElementPtrInst) {
+            String ptrReg = loadValueToReg(pointer, "$t9");
+            code.emitLine("lw " + destReg + ", 0(" + ptrReg + ")");
+        } else {
+            String ptrReg = loadValueToReg(pointer, "$t9");
+            code.emitLine("lw " + destReg + ", 0(" + ptrReg + ")");
+        }
+
+        storeIfSpilled(inst, destReg);
+    }
+
+    /**
+     * 生成二元运算指令
+     */
+    private void emitBinary(BinaryInst inst) {
+        Value left = inst.getLeft();
+        Value right = inst.getRight();
+        String destReg = getRegOrTemp(inst, "$t8");
+
+        switch (inst.getOp()) {
+            case ADD: {
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("addu " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            }
+            case SUB: {
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("subu " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            }
+            case MUL: {
+                // 尝试优化乘法
+                if (right instanceof ConstantInt) {
+                    int val = ((ConstantInt) right).getValue();
+                    if (isPowerOfTwo(val)) {
+                        int shift = Integer.numberOfTrailingZeros(val);
+                        String leftReg = loadValueToReg(left, "$t8");
+                        code.emitLine("sll " + destReg + ", " + leftReg + ", " + shift);
+                        break;
+                    }
+                }
+                if (left instanceof ConstantInt) {
+                    int val = ((ConstantInt) left).getValue();
+                    if (isPowerOfTwo(val)) {
+                        int shift = Integer.numberOfTrailingZeros(val);
+                        String rightReg = loadValueToReg(right, "$t9");
+                        code.emitLine("sll " + destReg + ", " + rightReg + ", " + shift);
+                        break;
+                    }
+                }
+                // 一般情况使用mult
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("mult " + leftReg + ", " + rightReg);
+                code.emitLine("mflo " + destReg);
+                break;
+            }
+            case SDIV: {
+                // 尝试优化除法（仅限正整数常量且为2的幂）
+                if (right instanceof ConstantInt) {
+                    int val = ((ConstantInt) right).getValue();
+                    if (val > 0 && isPowerOfTwo(val)) {
+                        int shift = Integer.numberOfTrailingZeros(val);
+                        String leftReg = loadValueToReg(left, "$t8");
+                        // 对于有符号除法，需要处理负数情况
+                        code.emitLine("sra " + destReg + ", " + leftReg + ", " + shift);
+                        break;
+                    }
+                }
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("div " + leftReg + ", " + rightReg);
+                code.emitLine("mflo " + destReg);
+                break;
+            }
+            case SREM: {
+                // 尝试优化取模（仅限正整数常量且为2的幂）
+                if (right instanceof ConstantInt) {
+                    int val = ((ConstantInt) right).getValue();
+                    if (val > 0 && isPowerOfTwo(val)) {
+                        String leftReg = loadValueToReg(left, "$t8");
+                        // a % (2^n) = a & (2^n - 1) for positive a
+                        code.emitLine("andi " + destReg + ", " + leftReg + ", " + (val - 1));
+                        break;
+                    }
+                }
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("div " + leftReg + ", " + rightReg);
+                code.emitLine("mfhi " + destReg);
+                break;
+            }
+            case AND: {
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("and " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            }
+            case OR: {
+                String leftReg = loadValueToReg(left, "$t8");
+                String rightReg = loadValueToReg(right, "$t9");
+                code.emitLine("or " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            }
+        }
+
+        storeIfSpilled(inst, destReg);
+    }
+
+    /**
+     * 判断是否为2的幂
+     */
+    private boolean isPowerOfTwo(int n) {
+        return n > 0 && (n & (n - 1)) == 0;
+    }
+
+    /**
+     * 生成比较指令
+     */
+    private void emitIcmp(IcmpInst inst) {
+        Value left = inst.getLeft();
+        Value right = inst.getRight();
+        String destReg = getRegOrTemp(inst, "$t8");
+
+        String leftReg = loadValueToReg(left, "$t8");
+        String rightReg = loadValueToReg(right, "$t9");
+
+        switch (inst.getOp()) {
+            case EQ:
+                code.emitLine("seq " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            case NE:
+                code.emitLine("sne " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            case SGT:
+                code.emitLine("sgt " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            case SGE:
+                code.emitLine("sge " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            case SLT:
+                code.emitLine("slt " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+            case SLE:
+                code.emitLine("sle " + destReg + ", " + leftReg + ", " + rightReg);
+                break;
+        }
+
+        storeIfSpilled(inst, destReg);
+    }
+
+    /**
+     * 生成分支指令
+     */
+    private void emitBranch(BranchInst inst, Function function) {
+        String funcName = function.getName().substring(1);
+
+        if (inst.isConditional()) {
+            Value cond = inst.getCondition();
+            String condReg = loadValueToReg(cond, "$t8");
+
+            String trueLabel = funcName + "_" + inst.getTrueBlock().getName();
+            String falseLabel = funcName + "_" + inst.getFalseBlock().getName();
+
+            code.emitLine("bne " + condReg + ", $zero, " + trueLabel);
+            code.emitLine("j " + falseLabel);
+        } else {
+            String targetLabel = funcName + "_" + inst.getTrueBlock().getName();
+            code.emitLine("j " + targetLabel);
+        }
+    }
+
+    /**
+     * 生成返回指令
+     */
+    private void emitReturn(ReturnInst inst, Function function) {
+        Value retVal = inst.getReturnValue();
+
+        if (retVal != null) {
+            String retReg = loadValueToReg(retVal, "$v0");
+            if (!retReg.equals("$v0")) {
+                code.emitLine("move $v0, " + retReg);
+            }
+        }
+
+        // 判断是否是main函数
+        String funcName = function.getName().substring(1);
+        if (funcName.equals("main")) {
+            // main函数使用syscall退出
+            code.emitLine("li $v0, 10");
+            code.emitLine("syscall");
+        } else {
+            // 其他函数正常返回
+            emitEpilogue(function);
+            code.emitLine("jr $ra");
+        }
+    }
+
+    /**
+     * 生成函数调用指令
+     */
+    private void emitCall(CallInst inst) {
+        Value callee = inst.getCallee();
+        List<Value> args = inst.getArguments();
+        String calleeName = callee.getName().substring(1);
+
+        // 处理内置函数
+        if (calleeName.equals("getint")) {
+            code.emitLine("GETINT()");
+            String destReg = getRegOrTemp(inst, "$t8");
+            if (!destReg.equals("$v0")) {
+                code.emitLine("move " + destReg + ", $v0");
+            }
+            storeIfSpilled(inst, destReg);
+            return;
+        } else if (calleeName.equals("putint")) {
+            String argReg = loadValueToReg(args.get(0), "$a0");
+            if (!argReg.equals("$a0")) {
+                code.emitLine("move $a0, " + argReg);
+            }
+            code.emitLine("PUTINT()");
+            return;
+        } else if (calleeName.equals("putch")) {
+            String argReg = loadValueToReg(args.get(0), "$a0");
+            if (!argReg.equals("$a0")) {
+                code.emitLine("move $a0, " + argReg);
+            }
+            code.emitLine("PUTCH()");
+            return;
+        } else if (calleeName.equals("putstr")) {
+            String argReg = loadValueToReg(args.get(0), "$a0");
+            if (!argReg.equals("$a0")) {
+                code.emitLine("move $a0, " + argReg);
+            }
+            code.emitLine("PUTSTR()");
+            return;
+        }
+
+        // 保存调用者保存的寄存器（$t0-$t9, $a0-$a3）
+        // 简化处理：只保存$a0-$a3如果有参数的话
+
+        // 传递参数
+        for (int i = 0; i < args.size(); i++) {
+            Value arg = args.get(i);
+            if (i < 4) {
+                String argReg = loadValueToReg(arg, "$a" + i);
+                if (!argReg.equals("$a" + i)) {
+                    code.emitLine("move $a" + i + ", " + argReg);
+                }
+            } else {
+                // 额外参数通过栈传递
+                String argReg = loadValueToReg(arg, "$t8");
+                int offset = (i - 4) * 4;
+                emitAddi("$sp", "$sp", -4);
+                code.emitLine("sw " + argReg + ", 0($sp)");
+            }
+        }
+
+        // 调用函数
+        code.emitLine("jal " + calleeName);
+
+        // 恢复栈指针（如果有额外参数）
+        if (args.size() > 4) {
+            int extraArgs = args.size() - 4;
+            emitAddi("$sp", "$sp", extraArgs * 4);
+        }
+
+        // 保存返回值
+        if (inst.getName() != null && !inst.getName().isEmpty()) {
+            String destReg = getRegOrTemp(inst, "$t8");
+            if (!destReg.equals("$v0")) {
+                code.emitLine("move " + destReg + ", $v0");
+            }
+            storeIfSpilled(inst, destReg);
+        }
+    }
+
+    /**
+     * 生成GEP指令
+     */
+    private void emitGep(GetElementPtrInst inst) {
+        Value pointer = inst.getPointer();
+        List<Value> indices = inst.getIndices();
+        String destReg = getRegOrTemp(inst, "$t8");
+
+        // 计算基地址
+        if (pointer instanceof GlobalValue) {
+            String name = pointer.getName().substring(1);
+            code.emitLine("la " + destReg + ", " + name);
+        } else if (pointer instanceof AllocaInst) {
+            int offset = allocResult.allocaOffsets.get(pointer);
+            emitAddi(destReg, "$sp", offset);
+        } else if (pointer instanceof Argument) {
+            Integer offset = allocResult.allocaOffsets.get(pointer);
+            if (offset != null) {
+                emitAddi(destReg, "$sp", offset);
+            } else {
+                // 指针参数，需要先加载
+                String ptrReg = loadValueToReg(pointer, destReg);
+                if (!ptrReg.equals(destReg)) {
+                    code.emitLine("move " + destReg + ", " + ptrReg);
+                }
+            }
+        } else {
+            String ptrReg = loadValueToReg(pointer, destReg);
+            if (!ptrReg.equals(destReg)) {
+                code.emitLine("move " + destReg + ", " + ptrReg);
+            }
+        }
+
+        // 计算偏移量
+        ValueType currentType = ((PointerType) pointer.getType()).getPointToType();
+        for (int i = 0; i < indices.size(); i++) {
+            Value index = indices.get(i);
+            int elementSize = 4; // 默认i32大小
+
+            if (currentType instanceof ArrayType) {
+                elementSize = getTypeSize(((ArrayType) currentType).getElementType());
+                currentType = ((ArrayType) currentType).getElementType();
+            }
+
+            if (index instanceof ConstantInt) {
+                int indexVal = ((ConstantInt) index).getValue();
+                if (indexVal != 0) {
+                    int offset = indexVal * elementSize;
+                    emitAddi(destReg, destReg, offset);
+                }
+            } else {
+                String indexReg = loadValueToReg(index, "$t9");
+                // offset = index * elementSize
+                if (isPowerOfTwo(elementSize)) {
+                    int shift = Integer.numberOfTrailingZeros(elementSize);
+                    if (shift > 0) {
+                        code.emitLine("sll $t9, " + indexReg + ", " + shift);
+                        code.emitLine("addu " + destReg + ", " + destReg + ", $t9");
+                    } else {
+                        code.emitLine("addu " + destReg + ", " + destReg + ", " + indexReg);
+                    }
+                } else {
+                    code.emitLine("li $at, " + elementSize);
+                    code.emitLine("mult " + indexReg + ", $at");
+                    code.emitLine("mflo $t9");
+                    code.emitLine("addu " + destReg + ", " + destReg + ", $t9");
+                }
+            }
+        }
+
+        storeIfSpilled(inst, destReg);
+    }
+
+    /**
+     * 生成Zext指令（零扩展）
+     */
+    private void emitZext(ZextInst inst) {
+        Value value = inst.getValue();
+        String destReg = getRegOrTemp(inst, "$t8");
+        String srcReg = loadValueToReg(value, "$t8");
+
+        if (!srcReg.equals(destReg)) {
+            code.emitLine("move " + destReg + ", " + srcReg);
+        }
+        // i1到i32的零扩展，值已经是0或1，不需要额外操作
+
+        storeIfSpilled(inst, destReg);
+    }
+
+    /**
+     * 将值加载到寄存器中
+     */
+    private String loadValueToReg(Value value, String tempReg) {
+        if (value instanceof ConstantInt) {
+            int val = ((ConstantInt) value).getValue();
+            if (val == 0) {
+                return "$zero";
+            }
+            code.emitLine("li " + tempReg + ", " + val);
+            return tempReg;
+        }
+
+        // 检查是否有分配的寄存器
+        String reg = allocResult.valueToReg.get(value);
+        if (reg != null) {
+            return reg;
+        }
+
+        // 检查是否溢出到栈
+        Integer spillOffset = allocResult.valueToSpill.get(value);
+        if (spillOffset != null) {
+            if (spillOffset >= 0) {
+                code.emitLine("lw " + tempReg + ", " + spillOffset + "($sp)");
+            } else {
+                // 负偏移表示在调用者栈帧
+                code.emitLine("lw " + tempReg + ", " + (currentStackSize - spillOffset) + "($sp)");
+            }
+            return tempReg;
+        }
+
+        // 检查是否是alloca
+        Integer allocaOffset = allocResult.allocaOffsets.get(value);
+        if (allocaOffset != null) {
+            code.emitLine("lw " + tempReg + ", " + allocaOffset + "($sp)");
+            return tempReg;
+        }
+
+        // 处理函数参数
+        if (value instanceof Argument) {
+            Argument arg = (Argument) value;
+            int index = arg.getIndex();
+            if (index < 4) {
+                Integer offset = allocResult.allocaOffsets.get(arg);
+                if (offset != null) {
+                    code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
+                    return tempReg;
+                }
+                return "$a" + index;
+            } else {
+                // 参数在栈上（调用者栈帧）
+                int offset = currentStackSize + (index - 4) * 4;
+                code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
+                return tempReg;
+            }
+        }
+
+        // 默认情况
+        return tempReg;
+    }
+
+    /**
+     * 获取值的寄存器或使用临时寄存器
+     */
+    private String getRegOrTemp(Value value, String tempReg) {
+        String reg = allocResult.valueToReg.get(value);
+        return reg != null ? reg : tempReg;
+    }
+
+    /**
+     * 如果值溢出到栈，则存储
+     */
+    private void storeIfSpilled(Value value, String reg) {
+        Integer spillOffset = allocResult.valueToSpill.get(value);
+        if (spillOffset != null && spillOffset >= 0) {
+            code.emitLine("sw " + reg + ", " + spillOffset + "($sp)");
+        }
+    }
+
+    /**
+     * 获取类型大小
+     */
+    private int getTypeSize(ValueType type) {
+        if (type instanceof IntegerType) {
+            return 4;
+        } else if (type instanceof ArrayType) {
+            ArrayType arrayType = (ArrayType) type;
+            return arrayType.getNumElements() * getTypeSize(arrayType.getElementType());
+        } else if (type instanceof PointerType) {
+            return 4;
+        }
+        return 4;
+    }
+
+    /**
+     * 生成addi指令（处理立即数范围）
+     */
+    private void emitAddi(String dest, String src, int imm) {
+        if (imm == 0) {
+            if (!dest.equals(src)) {
+                code.emitLine("move " + dest + ", " + src);
+            }
+        } else if (imm >= -32768 && imm <= 32767) {
+            code.emitLine("addiu " + dest + ", " + src + ", " + imm);
+        } else {
+            code.emitLine("li $at, " + imm);
+            code.emitLine("addu " + dest + ", " + src + ", $at");
+        }
+    }
 }

@@ -81,6 +81,29 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     private String nextGlobal(String base) {
         return "@" + base + "_" + (globalCounter++);
     }
+    
+    // ========== 控制流辅助方法 ==========
+    
+    /**
+     * 创建无条件跳转指令，并建立前驱后继关系
+     */
+    private void emitBranch(BasicBlock target) {
+        BranchInst br = new BranchInst(target);
+        currentBlock.addInstruction(br);
+        // 建立边：currentBlock -> target
+        currentBlock.linkTo(target);
+    }
+    
+    /**
+     * 创建条件跳转指令，并建立前驱后继关系
+     */
+    private void emitBranch(Value condition, BasicBlock trueTarget, BasicBlock falseTarget) {
+        BranchInst br = new BranchInst(condition, trueTarget, falseTarget);
+        currentBlock.addInstruction(br);
+        // 建立边：currentBlock -> trueTarget, currentBlock -> falseTarget
+        currentBlock.linkTo(trueTarget);
+        currentBlock.linkTo(falseTarget);
+    }
 
     // CompUnit -> {Decl} {FuncDef} MainFuncDef
     private void buildCompUnit() {
@@ -602,7 +625,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         ifStmt.thenStmt.accept(this);
         // 如果 then 块没有返回/break/continue，需要跳到 mergeBlock
         if (!hasTerminator(currentBlock)) {
-            currentBlock.addInstruction(new BranchInst(mergeBlock));
+            emitBranch(mergeBlock);
         }
 
         // 生成 Else 块 (如果有)
@@ -611,7 +634,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             currentBlock = elseBlock;
             ifStmt.elseStmt.accept(this);
             if (!hasTerminator(currentBlock)) {
-                currentBlock.addInstruction(new BranchInst(mergeBlock));
+                emitBranch(mergeBlock);
             }
         }
 
@@ -635,7 +658,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         BasicBlock exitBlock = new BasicBlock(nextBlock());
 
         // Jump to condition
-        currentBlock.addInstruction(new BranchInst(condBlock));
+        emitBranch(condBlock);
 
         // Build condition block
         currentFunction.addBasicBlock(condBlock);
@@ -654,7 +677,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             this.falseBlock = null;
         } else {
             // 无条件 (for(;;))，直接跳转到 body
-            currentBlock.addInstruction(new BranchInst(bodyBlock));
+            emitBranch(bodyBlock);
         }
 
         // Push loop context
@@ -665,7 +688,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         currentBlock = bodyBlock;
         forStmt.body.accept(this);
         if (!hasTerminator(currentBlock)) {
-            currentBlock.addInstruction(new BranchInst(updateBlock));
+            emitBranch(updateBlock);
         }
 
         // Build update block
@@ -674,7 +697,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         if (forStmt.updateStmt != null) {
             forStmt.updateStmt.accept(this);
         }
-        currentBlock.addInstruction(new BranchInst(condBlock));
+        emitBranch(condBlock);
 
         // Pop loop context
         loopStack.pop();
@@ -741,7 +764,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     public Value visitBreakStmt(Break breakStmt) {
         if (!loopStack.isEmpty()) {
             LoopContext loop = loopStack.peek();
-            currentBlock.addInstruction(new BranchInst(loop.breakBlock));
+            emitBranch(loop.breakBlock);
         }
         return null;
     }
@@ -750,7 +773,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     public Value visitContinueStmt(Continue continueStmt) {
         if (!loopStack.isEmpty()) {
             LoopContext loop = loopStack.peek();
-            currentBlock.addInstruction(new BranchInst(loop.continueBlock));
+            emitBranch(loop.continueBlock);
         }
         return null;
     }
@@ -958,7 +981,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         // 检查上下文，如果是条件判断，立即跳转！
         if (trueBlock != null && falseBlock != null) {
             Value boolResult = convertToBool(result);
-            currentBlock.addInstruction(new BranchInst(boolResult, trueBlock, falseBlock));
+            emitBranch(boolResult, trueBlock, falseBlock);
             return null; // 已处理控制流，返回 null
         }
 
@@ -1018,7 +1041,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         // 关键点：因为 RelExp 也是 Cond 的一部分，计算完必须立刻跳转！
         if (trueBlock != null && falseBlock != null) {
             Value boolResult = convertToBool(result);
-            currentBlock.addInstruction(new BranchInst(boolResult, trueBlock, falseBlock));
+            emitBranch(boolResult, trueBlock, falseBlock);
             return null; // 已处理控制流
         }
 
@@ -1534,7 +1557,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 currentBlock.addInstruction((Instruction) cond);
             }
             // 生成跳转
-            currentBlock.addInstruction(new BranchInst(cond, trueBlock, falseBlock));
+            emitBranch(cond, trueBlock, falseBlock);
         }
     }
 }

@@ -3,6 +3,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import backend.MipsBuilder;
 import error.Error;
 import error.ErrorRecorder;
 import frontend.Lexer;
@@ -99,6 +100,20 @@ public class Compiler {
                 FileWriter llvmWriter = new FileWriter("llvm_ir.txt");
                 llvmWriter.write(module.toString());
                 llvmWriter.close();
+                
+                // 打印 CFG 信息（调试用）
+                System.out.println("=== Control Flow Graph ===");
+                for (llvm.value.Function func : module.functions) {
+                    System.out.println(func.printCFG());
+                }
+                
+                // Step 6: Generate MIPS code
+                MipsBuilder mipsBuilder = new MipsBuilder();
+                String mipsCode = mipsBuilder.emitModule(module);
+                
+                FileWriter mipsWriter = new FileWriter("mips.txt");
+                mipsWriter.write(mipsCode);
+                mipsWriter.close();
             }
 
         } catch (IOException e) {
