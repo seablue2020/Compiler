@@ -232,6 +232,8 @@ public class MipsBuilder {
 
         // 保存参数：优先保存到对应的 alloca 位置，否则保存到 argOffset
         List<Argument> args = function.getArguments();
+        
+        // 处理前 4 个参数（通过 $a0-$a3 传递）
         for (int i = 0; i < Math.min(4, args.size()); i++) {
             Argument arg = args.get(i);
             
@@ -250,6 +252,21 @@ public class MipsBuilder {
             if (allocResult.argOffsets.containsKey(arg)) {
                 int argOffset = allocResult.argOffsets.get(arg);
                 code.emitLine("sw $a" + i + ", " + argOffset + "($sp)");
+            }
+        }
+        
+        // 处理第 5+ 个参数（通过调用者栈帧传递）
+        for (int i = 4; i < args.size(); i++) {
+            Argument arg = args.get(i);
+            AllocaInst alloca = argToAlloca.get(arg);
+            if (alloca != null) {
+                Integer allocaOffset = allocResult.allocaOffsets.get(alloca);
+                if (allocaOffset != null) {
+                    // 从调用者栈帧读取参数，存到 alloca 位置
+                    int callerOffset = currentStackSize + (i - 4) * 4;
+                    code.emitLine("lw $t8, " + callerOffset + "($sp)");
+                    code.emitLine("sw $t8, " + allocaOffset + "($sp)");
+                }
             }
         }
     }
@@ -635,20 +652,22 @@ public class MipsBuilder {
         // 保存调用者保存的寄存器（$t0-$t9, $a0-$a3）
         // 简化处理：只保存$a0-$a3如果有参数的话
 
-        // 传递参数
-        for (int i = 0; i < args.size(); i++) {
-            Value arg = args.get(i);
-            if (i < 4) {
-                String argReg = loadValueToReg(arg, "$a" + i);
-                if (!argReg.equals("$a" + i)) {
-                    code.emitLine("move $a" + i + ", " + argReg);
-                }
-            } else {
-                // 额外参数通过栈传递
+        // 传递额外参数（第5个及以后）- 从右到左压栈
+        if (args.size() > 4) {
+            for (int i = args.size() - 1; i >= 4; i--) {
+                Value arg = args.get(i);
                 String argReg = loadValueToReg(arg, "$t8");
-                int offset = (i - 4) * 4;
                 emitAddi("$sp", "$sp", -4);
                 code.emitLine("sw " + argReg + ", 0($sp)");
+            }
+        }
+        
+        // 传递前4个参数（通过 $a0-$a3）
+        for (int i = 0; i < Math.min(4, args.size()); i++) {
+            Value arg = args.get(i);
+            String argReg = loadValueToReg(arg, "$a" + i);
+            if (!argReg.equals("$a" + i)) {
+                code.emitLine("move $a" + i + ", " + argReg);
             }
         }
 
