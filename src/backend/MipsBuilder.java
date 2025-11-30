@@ -718,6 +718,26 @@ public class MipsBuilder {
             return tempReg;
         }
 
+        // 处理函数参数 - 必须在valueToReg检查之前
+        // 因为参数被保存到栈上(saveArguments)，需要从栈上加载
+        if (value instanceof Argument) {
+            Argument arg = (Argument) value;
+            int index = arg.getIndex();
+            if (index < 4) {
+                Integer offset = allocResult.allocaOffsets.get(arg);
+                if (offset != null) {
+                    code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
+                    return tempReg;
+                }
+                return "$a" + index;
+            } else {
+                // 参数在栈上（调用者栈帧）
+                int offset = currentStackSize + (index - 4) * 4;
+                code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
+                return tempReg;
+            }
+        }
+
         // 检查是否有分配的寄存器
         String reg = allocResult.valueToReg.get(value);
         if (reg != null) {
@@ -741,25 +761,6 @@ public class MipsBuilder {
         if (allocaOffset != null) {
             code.emitLine("lw " + tempReg + ", " + allocaOffset + "($sp)");
             return tempReg;
-        }
-
-        // 处理函数参数
-        if (value instanceof Argument) {
-            Argument arg = (Argument) value;
-            int index = arg.getIndex();
-            if (index < 4) {
-                Integer offset = allocResult.allocaOffsets.get(arg);
-                if (offset != null) {
-                    code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
-                    return tempReg;
-                }
-                return "$a" + index;
-            } else {
-                // 参数在栈上（调用者栈帧）
-                int offset = currentStackSize + (index - 4) * 4;
-                code.emitLine("lw " + tempReg + ", " + offset + "($sp)");
-                return tempReg;
-            }
         }
 
         // 默认情况

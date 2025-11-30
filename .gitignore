@@ -8,6 +8,8 @@ error.txt
 testfile.txt
 llvm_ir.txt
 symbol.txt
+mips.txt
+out/
 
 # IDE files
 .idea/
