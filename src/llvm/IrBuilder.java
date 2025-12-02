@@ -19,6 +19,9 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
     // Symbol table for tracking variables
     private final Map<String, Value> symbolTable = new HashMap<>();
     private final Map<String, Value> globalSymbolTable = new HashMap<>();
+    
+    // 局部常量值表：记录局部 const 变量的编译时常量值
+    private final Map<String, Integer> localConstValues = new HashMap<>();
 
     // Current function being built
     private Function currentFunction;
@@ -217,6 +220,8 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 currentBlock.addInstruction(store);
 
                 symbolTable.put(name, alloca);
+                // 记录局部常量的编译时值，以便其他 const 可以引用
+                localConstValues.put(name, value);
             } else {
                 // Array constant
                 int size = evaluateConstExp(constDef.arraySize);
@@ -392,9 +397,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         // Register the function in the function registry
         functionRegistry.put(funcName, currentFunction);
 
-        // Save old symbol table
+        // Save old symbol table and local const values
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
+        Map<String, Integer> oldLocalConstValues = new HashMap<>(localConstValues);
         symbolTable.clear();
+        localConstValues.clear();
 
         // Add parameters
         if (funcDef.funcFParams != null) {
@@ -445,9 +452,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         module.addFunction(currentFunction);
 
-        // Restore symbol table
+        // Restore symbol table and local const values
         symbolTable.clear();
         symbolTable.putAll(oldSymbolTable);
+        localConstValues.clear();
+        localConstValues.putAll(oldLocalConstValues);
         currentFunction = null;
         currentBlock = null;
 
@@ -476,9 +485,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
         // Register the function in the function registry
         functionRegistry.put(funcName, currentFunction);
 
-        // Save old symbol table
+        // Save old symbol table and local const values
         Map<String, Value> oldSymbolTable = new HashMap<>(symbolTable);
+        Map<String, Integer> oldLocalConstValues = new HashMap<>(localConstValues);
         symbolTable.clear();
+        localConstValues.clear();
 
         // Create entry block
         currentBlock = new BasicBlock(nextBlock());
@@ -494,9 +505,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
         module.addFunction(currentFunction);
 
-        // Restore symbol table
+        // Restore symbol table and local const values
         symbolTable.clear();
         symbolTable.putAll(oldSymbolTable);
+        localConstValues.clear();
+        localConstValues.putAll(oldLocalConstValues);
         currentFunction = null;
         currentBlock = null;
 
@@ -1499,6 +1512,11 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             // Handle LVal case - lookup constant value from symbol table
             LVal lVal = ((PrimaryExpLVal) expr).lVal;
             String varName = lVal.ident.getContent();
+
+            // 首先检查局部常量值表（优先级更高）
+            if (lVal.arrayIndex == null && localConstValues.containsKey(varName)) {
+                return localConstValues.get(varName);
+            }
 
             // Look up in global symbol table (constants should be global)
             Value value = globalSymbolTable.get(varName);
