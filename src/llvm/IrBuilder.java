@@ -215,13 +215,24 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 AllocaInst alloca = new AllocaInst(IntegerType.I32, nextTemp());
                 currentBlock.addInstruction(alloca);
 
-                int value = evaluateConstExp(constDef.constInitVal.singleValue);
-                StoreInst store = new StoreInst(new ConstantInt(value), alloca);
-                currentBlock.addInstruction(store);
+                // 检查初始值是否可以在编译时求值
+                if (isCompileTimeConstant(constDef.constInitVal.singleValue)) {
+                    // 编译时常量：直接求值并存储
+                    int value = evaluateConstExp(constDef.constInitVal.singleValue);
+                    StoreInst store = new StoreInst(new ConstantInt(value), alloca);
+                    currentBlock.addInstruction(store);
+                    
+                    // 记录局部常量的编译时值，以便其他 const 可以引用
+                    localConstValues.put(name, value);
+                } else {
+                    // 运行时值：生成代码计算并存储
+                    Value runtimeValue = constDef.constInitVal.singleValue.addExp.accept(this);
+                    StoreInst store = new StoreInst(runtimeValue, alloca);
+                    currentBlock.addInstruction(store);
+                    // 不记录到 localConstValues，因为值不是编译时已知的
+                }
 
                 symbolTable.put(name, alloca);
-                // 记录局部常量的编译时值，以便其他 const 可以引用
-                localConstValues.put(name, value);
             } else {
                 // Array constant
                 int size = evaluateConstExp(constDef.arraySize);
@@ -229,6 +240,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
 
+                int initializedCount = 0;
                 if (constDef.constInitVal.arrayValues != null) {
                     for (int i = 0; i < constDef.constInitVal.arrayValues.size(); i++) {
                         ConstExp exp = constDef.constInitVal.arrayValues.get(i);
@@ -245,6 +257,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                         StoreInst store = new StoreInst(new ConstantInt(value), gep);
                         currentBlock.addInstruction(store);
                     }
+                    initializedCount = constDef.constInitVal.arrayValues.size();
+                }
+                
+                // 将剩余未初始化的元素填充为 0
+                for (int i = initializedCount; i < size; i++) {
+                    List<Value> indices = new ArrayList<>();
+                    indices.add(ConstantInt.ZERO);
+                    indices.add(new ConstantInt(i));
+                    GetElementPtrInst gep = new GetElementPtrInst(alloca, indices, nextTemp());
+                    currentBlock.addInstruction(gep);
+
+                    StoreInst store = new StoreInst(ConstantInt.ZERO, gep);
+                    currentBlock.addInstruction(store);
                 }
 
                 symbolTable.put(name, alloca);
@@ -341,6 +366,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                 AllocaInst alloca = new AllocaInst(arrayType, nextTemp());
                 currentBlock.addInstruction(alloca);
 
+                int initializedCount = 0;
                 if (varDef.initVal != null && varDef.initVal.arrayValues != null) {
                     for (int i = 0; i < varDef.initVal.arrayValues.size(); i++) {
                         Exp exp = varDef.initVal.arrayValues.get(i);
@@ -355,6 +381,19 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
 
                         // Store value
                         StoreInst store = new StoreInst(value, gep);
+                        currentBlock.addInstruction(store);
+                    }
+                    initializedCount = varDef.initVal.arrayValues.size();
+                    
+                    // 将剩余未初始化的元素填充为 0
+                    for (int i = initializedCount; i < size; i++) {
+                        List<Value> indices = new ArrayList<>();
+                        indices.add(ConstantInt.ZERO);
+                        indices.add(new ConstantInt(i));
+                        GetElementPtrInst gep = new GetElementPtrInst(alloca, indices, nextTemp());
+                        currentBlock.addInstruction(gep);
+
+                        StoreInst store = new StoreInst(ConstantInt.ZERO, gep);
                         currentBlock.addInstruction(store);
                     }
                 }
@@ -1435,6 +1474,80 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
             value = globalSymbolTable.get(name);
         }
         return value;
+    }
+
+    // ========== 判断表达式是否可以在编译时求值 ==========
+    
+    private boolean isCompileTimeConstant(ConstExp expr) {
+        return isCompileTimeConstant(expr.addExp);
+    }
+
+    private boolean isCompileTimeConstant(AddExp expr) {
+        for (MulExp mulExp : expr.mulExps) {
+            if (!isCompileTimeConstant(mulExp)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCompileTimeConstant(MulExp expr) {
+        for (UnaryExp unaryExp : expr.unaryExps) {
+            if (!isCompileTimeConstant(unaryExp)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCompileTimeConstant(UnaryExp expr) {
+        if (expr instanceof UnaryExpPrimary) {
+            return isCompileTimeConstant(((UnaryExpPrimary) expr).primaryExp);
+        } else if (expr instanceof UnaryExpOp) {
+            return isCompileTimeConstant(((UnaryExpOp) expr).unaryExp);
+        } else if (expr instanceof UnaryExpFuncCall) {
+            // 函数调用不是编译时常量
+            return false;
+        }
+        return false;
+    }
+
+    private boolean isCompileTimeConstant(PrimaryExp expr) {
+        if (expr instanceof PrimaryExpNumber) {
+            // 数字字面量是编译时常量
+            return true;
+        } else if (expr instanceof PrimaryExpParen) {
+            return isCompileTimeConstant(((PrimaryExpParen) expr).exp.addExp);
+        } else if (expr instanceof PrimaryExpLVal) {
+            LVal lVal = ((PrimaryExpLVal) expr).lVal;
+            String varName = lVal.ident.getContent();
+            
+            // 检查是否是局部常量
+            if (localConstValues.containsKey(varName)) {
+                // 如果是数组访问，索引也必须是编译时常量
+                if (lVal.arrayIndex != null) {
+                    return isCompileTimeConstant(lVal.arrayIndex.addExp);
+                }
+                return true;
+            }
+            
+            // 检查是否是全局常量
+            Value value = globalSymbolTable.get(varName);
+            if (value instanceof GlobalValue) {
+                GlobalValue gv = (GlobalValue) value;
+                if (gv.isConstant()) {
+                    // 如果是数组访问，索引也必须是编译时常量
+                    if (lVal.arrayIndex != null) {
+                        return isCompileTimeConstant(lVal.arrayIndex.addExp);
+                    }
+                    return true;
+                }
+            }
+            
+            // 其他情况（普通变量、参数等）不是编译时常量
+            return false;
+        }
+        return false;
     }
 
     private int evaluateConstExp(ConstExp expr) {
