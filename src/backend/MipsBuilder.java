@@ -474,17 +474,10 @@ public class MipsBuilder {
                 break;
             }
             case SDIV: {
-                // 尝试优化除法（仅限正整数常量且为2的幂）
-                if (right instanceof ConstantInt) {
-                    int val = ((ConstantInt) right).getValue();
-                    if (val > 0 && isPowerOfTwo(val)) {
-                        int shift = Integer.numberOfTrailingZeros(val);
-                        String leftReg = loadValueToReg(left, "$t8");
-                        // 对于有符号除法，需要处理负数情况
-                        code.emitLine("sra " + destReg + ", " + leftReg + ", " + shift);
-                        break;
-                    }
-                }
+                // 注意：使用 sra 优化除以 2 的幂只对非负数有效
+                // 对于负数，sra 是向负无穷取整，而 C 语言除法是向零取整
+                // 例如：-10 >> 2 = -3，但 -10 / 4 = -2
+                // 因此这里不做位移优化，直接使用 div 指令
                 String leftReg = loadValueToReg(left, "$t8");
                 String rightReg = loadValueToReg(right, "$t9");
                 code.emitLine("div " + leftReg + ", " + rightReg);
@@ -492,16 +485,9 @@ public class MipsBuilder {
                 break;
             }
             case SREM: {
-                // 尝试优化取模（仅限正整数常量且为2的幂）
-                if (right instanceof ConstantInt) {
-                    int val = ((ConstantInt) right).getValue();
-                    if (val > 0 && isPowerOfTwo(val)) {
-                        String leftReg = loadValueToReg(left, "$t8");
-                        // a % (2^n) = a & (2^n - 1) for positive a
-                        code.emitLine("andi " + destReg + ", " + leftReg + ", " + (val - 1));
-                        break;
-                    }
-                }
+                // 注意：a % (2^n) = a & (2^n - 1) 的优化只对非负数有效
+                // 对于负数，-30 & 3 = 2，但 -30 % 4 = -2
+                // 因此这里不做位运算优化，直接使用 div 指令
                 String leftReg = loadValueToReg(left, "$t8");
                 String rightReg = loadValueToReg(right, "$t9");
                 code.emitLine("div " + leftReg + ", " + rightReg);
