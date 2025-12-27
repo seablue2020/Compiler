@@ -6,6 +6,7 @@ import llvm.instruction.*;
 import llvm.type.*;
 import llvm.value.*;
 import llvm.value.constant.*;
+import optimizer.DivOptimizer;
 import optimizer.MulOptimizer;
 
 import java.util.*;
@@ -469,10 +470,14 @@ public class MipsBuilder {
                 break;
             }
             case SDIV: {
-                // 注意：使用 sra 优化除以 2 的幂只对非负数有效
-                // 对于负数，sra 是向负无穷取整，而 C 语言除法是向零取整
-                // 例如：-10 >> 2 = -3，但 -10 / 4 = -2
-                // 因此这里不做位移优化，直接使用 div 指令
+                // 尝试除法优化：将除以常数转换为乘法和移位
+                if (right instanceof ConstantInt) {
+                    int divisor = ((ConstantInt) right).getValue();
+                    if (tryEmitOptimizedDiv(left, divisor, destReg)) {
+                        break;
+                    }
+                }
+                // 无法优化，使用 div 指令
                 String leftReg = loadValueToReg(left, "$t8");
                 String rightReg = loadValueToReg(right, "$t9");
                 code.emitLine("div " + leftReg + ", " + rightReg);
@@ -480,9 +485,14 @@ public class MipsBuilder {
                 break;
             }
             case SREM: {
-                // 注意：a % (2^n) = a & (2^n - 1) 的优化只对非负数有效
-                // 对于负数，-30 & 3 = 2，但 -30 % 4 = -2
-                // 因此这里不做位运算优化，直接使用 div 指令
+                // 尝试取模优化：使用除法优化计算商，然后 rem = n - q * d
+                if (right instanceof ConstantInt) {
+                    int divisor = ((ConstantInt) right).getValue();
+                    if (tryEmitOptimizedRem(left, divisor, destReg)) {
+                        break;
+                    }
+                }
+                // 无法优化，使用 div 指令
                 String leftReg = loadValueToReg(left, "$t8");
                 String rightReg = loadValueToReg(right, "$t9");
                 code.emitLine("div " + leftReg + ", " + rightReg);
@@ -614,6 +624,355 @@ public class MipsBuilder {
         // 如果是负数乘法，取反结果
         if (negate) {
             code.emitLine("subu " + destReg + ", $zero, " + destReg);
+        }
+    }
+
+    /**
+     * 尝试生成优化的除法代码
+     * 将除以常数转换为乘法和移位操作
+     * 
+     * 核心公式：quotient = (n * m) >> (32 + shift)
+     * 其中 m 是魔数，通过 DivOptimizer 计算得到
+     * 
+     * @param dividend 被除数
+     * @param divisor 除数常量
+     * @param destReg 目标寄存器
+     * @return 如果成功优化返回true，否则返回false
+     */
+    private boolean tryEmitOptimizedDiv(Value dividend, int divisor, String destReg) {
+        // 特殊情况处理
+        if (divisor == 0) {
+            return false; // 除以0不优化
+        }
+        if (divisor == 1) {
+            String divReg = loadValueToReg(dividend, "$t8");
+            if (!divReg.equals(destReg)) {
+                code.emitLine("move " + destReg + ", " + divReg);
+            }
+            return true;
+        }
+        if (divisor == -1) {
+            String divReg = loadValueToReg(dividend, "$t8");
+            code.emitLine("subu " + destReg + ", $zero, " + divReg);
+            return true;
+        }
+        
+        // 处理负除数：使用绝对值计算，最后取反
+        boolean negDivisor = divisor < 0;
+        int absDivisor = negDivisor ? -divisor : divisor;
+        
+        // 对于 2 的幂次方，使用特殊优化
+        if (DivOptimizer.isPowerOfTwo(absDivisor)) {
+            return emitPowerOfTwoDiv(dividend, absDivisor, destReg, negDivisor);
+        }
+        
+        // 使用魔数方法优化
+        DivOptimizer.DivMagic magic = DivOptimizer.computeSignedMagic(absDivisor);
+        if (magic == null) {
+            return false;
+        }
+        
+        return emitMagicDiv(dividend, magic, destReg, negDivisor);
+    }
+    
+    /**
+     * 生成 2 的幂次方除法优化代码
+     * 对于有符号除法，需要处理负数向零取整的问题
+     * 
+     * 算法：
+     * if (n < 0) {
+     *     q = (n + (2^k - 1)) >> k;
+     * } else {
+     *     q = n >> k;
+     * }
+     * 
+     * 优化实现（无分支）：
+     * sign = n >> 31                    // 符号位扩展：n < 0 时为 -1，否则为 0
+     * bias = sign >>> (32 - k)          // n < 0 时为 2^k - 1，否则为 0
+     * q = (n + bias) >> k
+     */
+    private boolean emitPowerOfTwoDiv(Value dividend, int absDivisor, String destReg, boolean negDivisor) {
+        int k = DivOptimizer.getPowerOfTwo(absDivisor);
+        if (k < 0 || k > 30) {
+            return false;
+        }
+        
+        String divReg = loadValueToReg(dividend, "$t8");
+        
+        if (k == 0) {
+            // 除以 1
+            if (!divReg.equals(destReg)) {
+                code.emitLine("move " + destReg + ", " + divReg);
+            }
+        } else {
+            // sign = n >> 31
+            code.emitLine("sra $t9, " + divReg + ", 31");
+            // bias = sign >>> (32 - k) = (2^k - 1) if n < 0, else 0
+            code.emitLine("srl $t9, $t9, " + (32 - k));
+            // n + bias
+            code.emitLine("addu $t9, " + divReg + ", $t9");
+            // (n + bias) >> k
+            code.emitLine("sra " + destReg + ", $t9, " + k);
+        }
+        
+        // 如果原除数为负，结果取反
+        if (negDivisor) {
+            code.emitLine("subu " + destReg + ", $zero, " + destReg);
+        }
+        
+        return true;
+    }
+    
+    /**
+     * 使用魔数方法生成除法优化代码
+     * 
+     * 核心算法：
+     * 1. 计算 n * m（使用 multu/mult 得到 64 位结果）
+     * 2. 取 HI 寄存器（高 32 位）
+     * 3. 如果 needAdd，加上 n（处理 m >= 2^32 的情况）
+     * 4. 算术右移 shift 位
+     * 5. 处理符号：加上 n 的符号位（向零取整修正）
+     */
+    private boolean emitMagicDiv(Value dividend, DivOptimizer.DivMagic magic, String destReg, boolean negDivisor) {
+        String divReg = loadValueToReg(dividend, "$t8");
+        
+        // 加载魔数到寄存器
+        long m = magic.multiplier;
+        code.emitLine("li $t9, " + (int)m);
+        
+        // 有符号乘法：n * m
+        // 使用 mult 得到有符号乘法结果
+        code.emitLine("mult " + divReg + ", $t9");
+        
+        // 取 HI 寄存器（高 32 位）
+        code.emitLine("mfhi " + destReg);
+        
+        // 如果 needAdd，需要加上被除数
+        // 这是因为实际的 m 超过了 32 位，我们用 m' = m - 2^32
+        // (n * m) >> 32 = (n * (m' + 2^32)) >> 32 = (n * m') >> 32 + n
+        if (magic.needAdd) {
+            code.emitLine("addu " + destReg + ", " + destReg + ", " + divReg);
+        }
+        
+        // 算术右移 shift 位
+        if (magic.shift > 0) {
+            code.emitLine("sra " + destReg + ", " + destReg + ", " + magic.shift);
+        }
+        
+        // 符号修正：对于有符号除法，需要处理向零取整
+        // 如果被除数为负且结果不精确，需要加 1
+        // 简化处理：加上被除数的符号位（n >> 31）
+        code.emitLine("srl $t9, " + divReg + ", 31");
+        code.emitLine("addu " + destReg + ", " + destReg + ", $t9");
+        
+        // 如果原除数为负，结果取反
+        if (negDivisor) {
+            code.emitLine("subu " + destReg + ", $zero, " + destReg);
+        }
+        
+        return true;
+    }
+    
+    /**
+     * 尝试生成优化的取模代码
+     * 使用公式：rem = n - (n / d) * d
+     * 
+     * @param dividend 被除数
+     * @param divisor 除数常量
+     * @param destReg 目标寄存器
+     * @return 如果成功优化返回true，否则返回false
+     */
+    private boolean tryEmitOptimizedRem(Value dividend, int divisor, String destReg) {
+        // 特殊情况处理
+        if (divisor == 0) {
+            return false;
+        }
+        if (divisor == 1 || divisor == -1) {
+            // n % 1 = 0, n % -1 = 0
+            code.emitLine("li " + destReg + ", 0");
+            return true;
+        }
+        
+        int absDivisor = divisor < 0 ? -divisor : divisor;
+        
+        // 对于 2 的幂次方，使用特殊优化
+        if (DivOptimizer.isPowerOfTwo(absDivisor)) {
+            return emitPowerOfTwoRem(dividend, absDivisor, destReg);
+        }
+        
+        // 使用魔数方法：先计算商，再计算 rem = n - q * d
+        DivOptimizer.DivMagic magic = DivOptimizer.computeSignedMagic(absDivisor);
+        if (magic == null) {
+            return false;
+        }
+        
+        return emitMagicRem(dividend, divisor, magic, destReg);
+    }
+    
+    /**
+     * 生成 2 的幂次方取模优化代码
+     * 
+     * 对于有符号数，n % (2^k) 的结果符号与 n 相同
+     * 
+     * 算法：
+     * if (n >= 0) {
+     *     rem = n & (2^k - 1);
+     * } else {
+     *     rem = -(-n & (2^k - 1));
+     * }
+     * 
+     * 优化实现（使用除法结果）：
+     * q = n / (2^k)  // 使用 emitPowerOfTwoDiv
+     * rem = n - q * (2^k)
+     */
+    private boolean emitPowerOfTwoRem(Value dividend, int absDivisor, String destReg) {
+        int k = DivOptimizer.getPowerOfTwo(absDivisor);
+        if (k < 0 || k > 30) {
+            return false;
+        }
+        
+        String divReg = loadValueToReg(dividend, "$t8");
+        
+        // 方法：计算 q = n / 2^k，然后 rem = n - q * 2^k = n - (q << k)
+        // 计算商（复用 2 的幂次方除法逻辑）
+        // sign = n >> 31
+        code.emitLine("sra $t9, " + divReg + ", 31");
+        // bias = sign >>> (32 - k)
+        code.emitLine("srl $t9, $t9, " + (32 - k));
+        // n + bias
+        code.emitLine("addu $t9, " + divReg + ", $t9");
+        // q = (n + bias) >> k
+        code.emitLine("sra $t9, $t9, " + k);
+        // q * 2^k = q << k
+        code.emitLine("sll $t9, $t9, " + k);
+        // rem = n - q * 2^k
+        code.emitLine("subu " + destReg + ", " + divReg + ", $t9");
+        
+        return true;
+    }
+    
+    /**
+     * 使用魔数方法生成取模优化代码
+     * rem = n - q * d
+     * 
+     * 注意：不能使用 $at 作为临时寄存器，因为 li 加载大常数时会隐式使用 $at
+     * 解决方案：使用栈来保存商
+     */
+    private boolean emitMagicRem(Value dividend, int divisor, DivOptimizer.DivMagic magic, String destReg) {
+        String divReg = loadValueToReg(dividend, "$t8");
+        int absDivisor = divisor < 0 ? -divisor : divisor;
+        
+        // 分配栈空间：[0] = 被除数，[4] = 商
+        code.emitLine("addiu $sp, $sp, -8");
+        code.emitLine("sw " + divReg + ", 0($sp)");
+        
+        // 计算商
+        // 加载魔数
+        code.emitLine("li $t9, " + (int)magic.multiplier);
+        
+        // 有符号乘法
+        code.emitLine("mult " + divReg + ", $t9");
+        code.emitLine("mfhi $t9");  // 商的初始值放到 $t9
+        
+        // 如果 needAdd
+        if (magic.needAdd) {
+            code.emitLine("addu $t9, $t9, " + divReg);
+        }
+        
+        // 算术右移
+        if (magic.shift > 0) {
+            code.emitLine("sra $t9, $t9, " + magic.shift);
+        }
+        
+        // 符号修正：加上被除数的符号位
+        code.emitLine("srl $t8, " + divReg + ", 31");
+        code.emitLine("addu $t9, $t9, $t8");
+        
+        // 将商保存到栈上
+        code.emitLine("sw $t9, 4($sp)");
+        
+        // 现在 $t9 中是商（除以 |d| 的结果）
+        // rem = n - q * |d|
+        
+        // 计算 q * |d|
+        // 尝试使用乘法优化
+        MulOptimizer.MulDecomposition mulDecomp = MulOptimizer.tryDecompose(absDivisor);
+        if (mulDecomp != null) {
+            // 使用优化的乘法
+            // 从栈上加载商到 $t8
+            code.emitLine("lw $t8, 4($sp)");
+            // 计算 q * |d|，结果放到 destReg
+            emitMulForRem(mulDecomp, "$t8", destReg);
+            // 从栈上恢复被除数，计算 rem = n - q * |d|
+            code.emitLine("lw $t9, 0($sp)");
+            code.emitLine("subu " + destReg + ", $t9, " + destReg);
+        } else {
+            // 使用普通乘法
+            // 从栈上加载商
+            code.emitLine("lw $t8, 4($sp)");
+            code.emitLine("li $t9, " + absDivisor);
+            code.emitLine("mult $t8, $t9");
+            code.emitLine("mflo $t9");
+            // 从栈上恢复被除数
+            code.emitLine("lw $t8, 0($sp)");
+            code.emitLine("subu " + destReg + ", $t8, $t9");
+        }
+        
+        // 恢复栈指针
+        code.emitLine("addiu $sp, $sp, 8");
+        
+        return true;
+    }
+    
+    /**
+     * 为取模运算生成优化的乘法代码
+     * 
+     * 注意：不使用 $at 作为临时寄存器，因为 li 加载大常数时会隐式覆盖 $at
+     * 
+     * @param decomp 乘法分解结果
+     * @param srcReg 源寄存器（商）- 应该使用 $t8
+     * @param destReg 目标寄存器
+     */
+    private void emitMulForRem(MulOptimizer.MulDecomposition decomp, String srcReg, String destReg) {
+        if (decomp.shifts.size() == 1 && decomp.isAdd.get(0)) {
+            int shift = decomp.shifts.get(0);
+            if (shift == 0) {
+                code.emitLine("move " + destReg + ", " + srcReg);
+            } else {
+                code.emitLine("sll " + destReg + ", " + srcReg + ", " + shift);
+            }
+            return;
+        }
+        
+        // 第一个操作
+        int firstShift = decomp.shifts.get(0);
+        if (firstShift == 0) {
+            code.emitLine("move " + destReg + ", " + srcReg);
+        } else {
+            code.emitLine("sll " + destReg + ", " + srcReg + ", " + firstShift);
+        }
+        
+        // 后续操作，使用 $t9 作为临时寄存器（不使用 $at）
+        String tempReg = "$t9";
+        for (int i = 1; i < decomp.shifts.size(); i++) {
+            int shift = decomp.shifts.get(i);
+            boolean isAdd = decomp.isAdd.get(i);
+            
+            if (shift == 0) {
+                if (isAdd) {
+                    code.emitLine("addu " + destReg + ", " + destReg + ", " + srcReg);
+                } else {
+                    code.emitLine("subu " + destReg + ", " + destReg + ", " + srcReg);
+                }
+            } else {
+                if (isAdd) {
+                    code.emitLine("sll " + tempReg + ", " + srcReg + ", " + shift);
+                    code.emitLine("addu " + destReg + ", " + destReg + ", " + tempReg);
+                } else {
+                    code.emitLine("sll " + tempReg + ", " + srcReg + ", " + shift);
+                    code.emitLine("subu " + destReg + ", " + destReg + ", " + tempReg);
+                }
+            }
         }
     }
 
