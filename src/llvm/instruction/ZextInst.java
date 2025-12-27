@@ -4,7 +4,7 @@ import llvm.Value;
 import llvm.type.IntegerType;
 
 public class ZextInst extends Instruction {
-    private final Value value;
+    private Value value;
     private final IntegerType targetType;
 
     public ZextInst(Value value, IntegerType targetType, String name) {
@@ -16,6 +16,13 @@ public class ZextInst extends Instruction {
 
     public Value getValue() {
         return value;
+    }
+
+    public void setValue(Value value) {
+        this.value = value;
+        if (operands.size() > 0) {
+            operands.set(0, value);
+        }
     }
 
     public IntegerType getTargetType() {

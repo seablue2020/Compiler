@@ -4,8 +4,8 @@ import llvm.Value;
 import llvm.type.VoidType;
 
 public class StoreInst extends Instruction {
-    private final Value value;
-    private final Value pointer;
+    private Value value;
+    private Value pointer;
 
     public StoreInst(Value value, Value pointer) {
         super(VoidType.VOID, "");
@@ -21,6 +21,20 @@ public class StoreInst extends Instruction {
 
     public Value getPointer() {
         return pointer;
+    }
+
+    public void setValue(Value value) {
+        this.value = value;
+        if (operands.size() > 0) {
+            operands.set(0, value);
+        }
+    }
+
+    public void setPointer(Value pointer) {
+        this.pointer = pointer;
+        if (operands.size() > 1) {
+            operands.set(1, pointer);
+        }
     }
 
     @Override

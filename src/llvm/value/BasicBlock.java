@@ -25,6 +25,12 @@ public class BasicBlock extends User {
 
     public void addInstruction(Instruction inst) {
         instructions.add(inst);
+        inst.setParent(this);
+    }
+
+    public void removeInstruction(Instruction inst) {
+        instructions.remove(inst);
+        inst.setParent(null);
     }
 
     public List<Instruction> getInstructions() {

@@ -16,6 +16,10 @@ import frontend.ast.CompUnit;
 import frontend.symbol.Symbol;
 import llvm.IrBuilder;
 import llvm.Module;
+import llvm.pass.PassManager;
+import llvm.pass.Mem2RegPass;
+import llvm.pass.DeadBlockEliminationPass;
+import optimizer.cse.CSEPass;
 
 public class Compiler {
 
@@ -96,6 +100,25 @@ public class Compiler {
                 // Step 5: Generate LLVM IR
                 IrBuilder irBuilder = new IrBuilder(compUnit);
                 Module module = irBuilder.build();
+                
+                // Step 5.5: Run optimization passes
+                boolean enableOptimization = true;  // 可配置开关
+                if (enableOptimization) {
+                    PassManager passManager = new PassManager();
+                    passManager.setDebugMode(false);  // 调试模式
+                    
+                    // 添加优化 Pass（顺序很重要）
+                    passManager.addPass(new Mem2RegPass());  // 先做 mem2reg
+                    passManager.addPass(new DeadBlockEliminationPass());  // 删除不可达块
+                    passManager.addPass(new CSEPass());       // 再做 CSE
+                    // 未来可以添加更多 Pass:
+                    // passManager.addPass(new DeadCodeEliminationPass());
+                    // passManager.addPass(new ConstantFoldingPass());
+                    
+                    // 运行所有 Pass（最多迭代 10 次直到不动点）
+                    int iterations = passManager.runUntilFixpoint(module, 10);
+                    System.out.println("[Optimizer] Completed in " + iterations + " iterations");
+                }
                 
                 FileWriter llvmWriter = new FileWriter("llvm_ir.txt");
                 llvmWriter.write(module.toString());

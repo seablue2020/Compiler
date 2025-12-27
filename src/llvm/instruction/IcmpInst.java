@@ -24,8 +24,8 @@ public class IcmpInst extends Instruction {
     }
 
     private final IcmpOp op;
-    private final Value left;
-    private final Value right;
+    private Value left;
+    private Value right;
 
     public IcmpInst(IcmpOp op, Value left, Value right, String name) {
         super(IntegerType.I1, name);
@@ -46,6 +46,20 @@ public class IcmpInst extends Instruction {
 
     public Value getRight() {
         return right;
+    }
+
+    public void setLeft(Value left) {
+        this.left = left;
+        if (operands.size() > 0) {
+            operands.set(0, left);
+        }
+    }
+
+    public void setRight(Value right) {
+        this.right = right;
+        if (operands.size() > 1) {
+            operands.set(1, right);
+        }
     }
 
     @Override

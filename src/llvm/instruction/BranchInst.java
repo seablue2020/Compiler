@@ -5,7 +5,7 @@ import llvm.value.BasicBlock;
 import llvm.type.VoidType;
 
 public class BranchInst extends Instruction {
-    private final Value condition; // null for unconditional branch
+    private Value condition; // null for unconditional branch
     private final BasicBlock trueBlock;
     private final BasicBlock falseBlock; // null for unconditional branch
 
@@ -32,6 +32,17 @@ public class BranchInst extends Instruction {
 
     public Value getCondition() {
         return condition;
+    }
+
+    public void setCondition(Value condition) {
+        this.condition = condition;
+        if (condition != null) {
+            if (operands.isEmpty()) {
+                operands.add(condition);
+            } else {
+                operands.set(0, condition);
+            }
+        }
     }
 
     public BasicBlock getTrueBlock() {

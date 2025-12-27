@@ -318,16 +318,18 @@ public class MipsBuilder {
         }
 
         for (Instruction inst : bb.getInstructions()) {
-            emitInstruction(inst, function);
+            emitInstruction(inst, function, bb);
         }
     }
 
     /**
      * 生成指令代码
      */
-    private void emitInstruction(Instruction inst, Function function) {
+    private void emitInstruction(Instruction inst, Function function, BasicBlock currentBlock) {
         if (inst instanceof AllocaInst) {
             // alloca指令不生成代码，空间在函数序言中分配
+        } else if (inst instanceof PhiInst) {
+            // Phi指令的处理在跳转时完成，这里不生成代码
         } else if (inst instanceof StoreInst) {
             emitStore((StoreInst) inst);
         } else if (inst instanceof LoadInst) {
@@ -337,7 +339,7 @@ public class MipsBuilder {
         } else if (inst instanceof IcmpInst) {
             emitIcmp((IcmpInst) inst);
         } else if (inst instanceof BranchInst) {
-            emitBranch((BranchInst) inst, function);
+            emitBranch((BranchInst) inst, function, currentBlock);
         } else if (inst instanceof ReturnInst) {
             emitReturn((ReturnInst) inst, function);
         } else if (inst instanceof CallInst) {
@@ -1014,21 +1016,135 @@ public class MipsBuilder {
     /**
      * 生成分支指令
      */
-    private void emitBranch(BranchInst inst, Function function) {
+    private void emitBranch(BranchInst inst, Function function, BasicBlock currentBlock) {
         String funcName = function.getName().substring(1);
 
         if (inst.isConditional()) {
             Value cond = inst.getCondition();
             String condReg = loadValueToReg(cond, "$t8");
 
-            String trueLabel = funcName + "_" + inst.getTrueBlock().getName();
-            String falseLabel = funcName + "_" + inst.getFalseBlock().getName();
+            BasicBlock trueBlock = inst.getTrueBlock();
+            BasicBlock falseBlock = inst.getFalseBlock();
+            String trueLabel = funcName + "_" + trueBlock.getName();
+            String falseLabel = funcName + "_" + falseBlock.getName();
 
-            code.emitLine("bne " + condReg + ", $zero, " + trueLabel);
-            code.emitLine("j " + falseLabel);
+            // 生成条件分支，需要处理Phi节点
+            // 使用跳转表的方式处理：先生成到false块的Phi moves，然后beq跳到false
+            // 然后生成到true块的Phi moves，然后跳转到true块
+            
+            // 检查目标块是否有Phi节点
+            boolean trueHasPhi = hasPhiNodes(trueBlock);
+            boolean falseHasPhi = hasPhiNodes(falseBlock);
+            
+            if (!trueHasPhi && !falseHasPhi) {
+                // 没有Phi节点，使用简单的跳转
+                code.emitLine("bne " + condReg + ", $zero, " + trueLabel);
+                code.emitLine("j " + falseLabel);
+            } else {
+                // 有Phi节点，需要特殊处理
+                // 生成：如果条件为真，跳到处理true块Phi的代码
+                //       否则，处理false块Phi后跳转
+                String phiTrueLabel = funcName + "_phi_true_" + currentBlock.getName();
+                String phiFalseLabel = funcName + "_phi_false_" + currentBlock.getName();
+                
+                code.emitLine("bne " + condReg + ", $zero, " + phiTrueLabel);
+                
+                // False分支的Phi moves
+                code.emitLabel(phiFalseLabel);
+                emitPhiMoves(currentBlock, falseBlock);
+                code.emitLine("j " + falseLabel);
+                
+                // True分支的Phi moves  
+                code.emitLabel(phiTrueLabel);
+                emitPhiMoves(currentBlock, trueBlock);
+                code.emitLine("j " + trueLabel);
+            }
         } else {
-            String targetLabel = funcName + "_" + inst.getTrueBlock().getName();
+            BasicBlock targetBlock = inst.getTrueBlock();
+            String targetLabel = funcName + "_" + targetBlock.getName();
+            
+            // 无条件跳转，处理目标块的Phi节点
+            emitPhiMoves(currentBlock, targetBlock);
             code.emitLine("j " + targetLabel);
+        }
+    }
+    
+    /**
+     * 检查基本块是否有Phi节点
+     */
+    private boolean hasPhiNodes(BasicBlock block) {
+        for (Instruction inst : block.getInstructions()) {
+            if (inst instanceof PhiInst) {
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    /**
+     * 生成从sourceBlock跳转到targetBlock时需要的Phi moves
+     * Phi节点的语义是：根据来源基本块选择对应的值
+     */
+    private void emitPhiMoves(BasicBlock sourceBlock, BasicBlock targetBlock) {
+        // 收集所有Phi节点的moves，需要使用临时存储避免覆盖问题
+        List<PhiInst> phiNodes = new ArrayList<>();
+        for (Instruction inst : targetBlock.getInstructions()) {
+            if (inst instanceof PhiInst) {
+                phiNodes.add((PhiInst) inst);
+            }
+        }
+        
+        if (phiNodes.isEmpty()) {
+            return;
+        }
+        
+        // 为了避免Phi moves之间的相互覆盖，使用临时寄存器/栈
+        // 简单策略：先将所有源值加载到临时位置，然后再move到目标
+        // 这里使用栈来保存中间值
+        
+        if (phiNodes.size() == 1) {
+            // 只有一个Phi节点，直接move
+            PhiInst phi = phiNodes.get(0);
+            Value srcValue = phi.getValueForBlock(sourceBlock);
+            if (srcValue != null) {
+                String srcReg = loadValueToReg(srcValue, "$t8");
+                String destReg = getRegOrTemp(phi, "$t9");
+                if (!srcReg.equals(destReg)) {
+                    code.emitLine("move " + destReg + ", " + srcReg);
+                }
+                storeIfSpilled(phi, destReg);
+            }
+        } else {
+            // 多个Phi节点，需要避免覆盖问题
+            // 先将所有源值保存到栈上临时位置
+            int tempStackSpace = phiNodes.size() * 4;
+            emitAddi("$sp", "$sp", -tempStackSpace);
+            spAdjustment += tempStackSpace;
+            
+            // 加载所有源值到临时栈位置
+            for (int i = 0; i < phiNodes.size(); i++) {
+                PhiInst phi = phiNodes.get(i);
+                Value srcValue = phi.getValueForBlock(sourceBlock);
+                if (srcValue != null) {
+                    String srcReg = loadValueToReg(srcValue, "$t8");
+                    code.emitLine("sw " + srcReg + ", " + (i * 4) + "($sp)");
+                }
+            }
+            
+            // 从临时栈位置加载到目标寄存器
+            for (int i = 0; i < phiNodes.size(); i++) {
+                PhiInst phi = phiNodes.get(i);
+                Value srcValue = phi.getValueForBlock(sourceBlock);
+                if (srcValue != null) {
+                    String destReg = getRegOrTemp(phi, "$t8");
+                    code.emitLine("lw " + destReg + ", " + (i * 4) + "($sp)");
+                    storeIfSpilled(phi, destReg);
+                }
+            }
+            
+            // 恢复栈指针
+            emitAddi("$sp", "$sp", tempStackSpace);
+            spAdjustment -= tempStackSpace;
         }
     }
 

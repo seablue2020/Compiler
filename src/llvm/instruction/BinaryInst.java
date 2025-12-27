@@ -25,8 +25,8 @@ public class BinaryInst extends Instruction {
     }
 
     private final BinaryOp op;
-    private final Value left;
-    private final Value right;
+    private Value left;
+    private Value right;
 
     public BinaryInst(BinaryOp op, Value left, Value right, String name) {
         super(IntegerType.I32, name);
@@ -47,6 +47,20 @@ public class BinaryInst extends Instruction {
 
     public Value getRight() {
         return right;
+    }
+
+    public void setLeft(Value left) {
+        this.left = left;
+        if (operands.size() > 0) {
+            operands.set(0, left);
+        }
+    }
+
+    public void setRight(Value right) {
+        this.right = right;
+        if (operands.size() > 1) {
+            operands.set(1, right);
+        }
     }
 
     @Override

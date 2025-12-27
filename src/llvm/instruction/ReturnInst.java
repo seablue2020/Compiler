@@ -4,7 +4,7 @@ import llvm.Value;
 import llvm.type.VoidType;
 
 public class ReturnInst extends Instruction {
-    private final Value returnValue; // null for void return
+    private Value returnValue; // null for void return
 
     public ReturnInst() {
         super(VoidType.VOID, "");
@@ -21,6 +21,21 @@ public class ReturnInst extends Instruction {
 
     public Value getReturnValue() {
         return returnValue;
+    }
+
+    public Value getValue() {
+        return returnValue;
+    }
+
+    public void setValue(Value value) {
+        this.returnValue = value;
+        if (value != null) {
+            if (operands.isEmpty()) {
+                operands.add(value);
+            } else {
+                operands.set(0, value);
+            }
+        }
     }
 
     @Override

@@ -28,6 +28,23 @@ public class CallInst extends Instruction {
         return arguments;
     }
 
+    public List<Value> getArgs() {
+        return arguments;
+    }
+    
+    /**
+     * 设置指定索引的参数，同时更新operands列表
+     */
+    public void setArgument(int index, Value value) {
+        if (index >= 0 && index < arguments.size()) {
+            arguments.set(index, value);
+            // operands[0] 是 callee，所以参数在 operands[index+1]
+            if (index + 1 < operands.size()) {
+                operands.set(index + 1, value);
+            }
+        }
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();

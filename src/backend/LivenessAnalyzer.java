@@ -3,6 +3,7 @@ package backend;
 import llvm.Value;
 import llvm.instruction.AllocaInst;
 import llvm.instruction.Instruction;
+import llvm.instruction.PhiInst;
 import llvm.value.Argument;
 import llvm.value.BasicBlock;
 import llvm.value.Function;
@@ -54,6 +55,16 @@ public class LivenessAnalyzer {
             Set<Value> def = new HashSet<>();
 
             for (Instruction inst : bb.getInstructions()) {
+                // Phi指令特殊处理：操作数的使用在前驱块，不在当前块
+                if (inst instanceof PhiInst) {
+                    // Phi的操作数不加入当前块的use集合
+                    // 但Phi本身作为定义
+                    if (isValidVar(inst)) {
+                        def.add(inst);
+                    }
+                    continue;
+                }
+                
                 for (Value operand : inst.getOperands()) {
                     if (isValidVar(operand) && !def.contains(operand)) {
                         use.add(operand);
@@ -70,6 +81,26 @@ public class LivenessAnalyzer {
 
             liveIn.put(bb, new HashSet<>());
             liveOut.put(bb, new HashSet<>());
+        }
+        
+        // 处理Phi指令的操作数：将它们加入对应前驱块的use集合
+        for (BasicBlock bb : function.getBasicBlocks()) {
+            for (Instruction inst : bb.getInstructions()) {
+                if (inst instanceof PhiInst) {
+                    PhiInst phi = (PhiInst) inst;
+                    for (BasicBlock pred : phi.getIncomingBlocks()) {
+                        Value val = phi.getValueForBlock(pred);
+                        if (isValidVar(val)) {
+                            // 将Phi的操作数加入前驱块的use集合（如果不在该块定义）
+                            Set<Value> predUse = useMap.get(pred);
+                            Set<Value> predDef = defMap.get(pred);
+                            if (predUse != null && predDef != null && !predDef.contains(val)) {
+                                predUse.add(val);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -155,6 +186,11 @@ public class LivenessAnalyzer {
                     if (interval.end == -1) interval.end = instNum;
                 }
 
+                // Phi指令的操作数使用点在前驱块末尾，不在这里处理
+                if (inst instanceof PhiInst) {
+                    continue;
+                }
+
                 for (Value operand : inst.getOperands()) {
                     if (isValidVar(operand)) {
                         LiveInterval interval = getOrCreateInterval(intervals, operand);
@@ -164,6 +200,27 @@ public class LivenessAnalyzer {
                 }
             }
 
+        }
+        
+        // 处理Phi指令的操作数活跃区间：它们的使用点在前驱块的末尾
+        for (BasicBlock bb : function.getBasicBlocks()) {
+            for (Instruction inst : bb.getInstructions()) {
+                if (inst instanceof PhiInst) {
+                    PhiInst phi = (PhiInst) inst;
+                    for (BasicBlock pred : phi.getIncomingBlocks()) {
+                        Value val = phi.getValueForBlock(pred);
+                        if (isValidVar(val)) {
+                            // 找到前驱块的最后一条指令的编号
+                            List<Instruction> predInsts = pred.getInstructions();
+                            if (!predInsts.isEmpty()) {
+                                int predEndNum = instNumbers.get(predInsts.get(predInsts.size() - 1));
+                                LiveInterval interval = getOrCreateInterval(intervals, val);
+                                interval.end = Math.max(interval.end, predEndNum);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         List<LiveInterval> result = new ArrayList<>();

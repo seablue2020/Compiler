@@ -8,7 +8,7 @@ import llvm.type.ValueType;
 import java.util.List;
 
 public class GetElementPtrInst extends Instruction {
-    private final Value pointer;
+    private Value pointer;
     private final List<Value> indices;
 
     public GetElementPtrInst(Value pointer, List<Value> indices, String name) {
@@ -37,8 +37,28 @@ public class GetElementPtrInst extends Instruction {
         return pointer;
     }
 
+    public void setPointer(Value pointer) {
+        this.pointer = pointer;
+        if (operands.size() > 0) {
+            operands.set(0, pointer);
+        }
+    }
+
     public List<Value> getIndices() {
         return indices;
+    }
+    
+    /**
+     * 设置指定索引的index值，同时更新operands列表
+     */
+    public void setIndex(int index, Value value) {
+        if (index >= 0 && index < indices.size()) {
+            indices.set(index, value);
+            // operands[0] 是 pointer，所以 indices 在 operands[index+1]
+            if (index + 1 < operands.size()) {
+                operands.set(index + 1, value);
+            }
+        }
     }
 
     @Override
