@@ -19,6 +19,7 @@ import llvm.Module;
 import llvm.pass.PassManager;
 import llvm.pass.Mem2RegPass;
 import llvm.pass.DeadBlockEliminationPass;
+import llvm.pass.LICMPass;
 import optimizer.cse.CSEPass;
 
 public class Compiler {
@@ -110,6 +111,7 @@ public class Compiler {
                     // 添加优化 Pass（顺序很重要）
                     passManager.addPass(new Mem2RegPass());  // 先做 mem2reg
                     passManager.addPass(new DeadBlockEliminationPass());  // 删除不可达块
+                    passManager.addPass(new LICMPass());      // 循环不变代码外提
                     passManager.addPass(new CSEPass());       // 再做 CSE
                     // 未来可以添加更多 Pass:
                     // passManager.addPass(new DeadCodeEliminationPass());
