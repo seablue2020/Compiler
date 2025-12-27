@@ -18,3 +18,8 @@ out/
 
 # OS files
 .DS_Store
+/files.txt
+/llvm.md
+/src/src.zip
+/src/src_未优化.zip
+/编译器开发日记.md

@@ -6,6 +6,7 @@ import llvm.instruction.*;
 import llvm.type.*;
 import llvm.value.*;
 import llvm.value.constant.*;
+import optimizer.MulOptimizer;
 
 import java.util.*;
 
@@ -450,19 +451,13 @@ public class MipsBuilder {
                 // 尝试优化乘法
                 if (right instanceof ConstantInt) {
                     int val = ((ConstantInt) right).getValue();
-                    if (isPowerOfTwo(val)) {
-                        int shift = Integer.numberOfTrailingZeros(val);
-                        String leftReg = loadValueToReg(left, "$t8");
-                        code.emitLine("sll " + destReg + ", " + leftReg + ", " + shift);
+                    if (tryEmitOptimizedMul(left, val, destReg)) {
                         break;
                     }
                 }
                 if (left instanceof ConstantInt) {
                     int val = ((ConstantInt) left).getValue();
-                    if (isPowerOfTwo(val)) {
-                        int shift = Integer.numberOfTrailingZeros(val);
-                        String rightReg = loadValueToReg(right, "$t9");
-                        code.emitLine("sll " + destReg + ", " + rightReg + ", " + shift);
+                    if (tryEmitOptimizedMul(right, val, destReg)) {
                         break;
                     }
                 }
@@ -516,6 +511,110 @@ public class MipsBuilder {
      */
     private boolean isPowerOfTwo(int n) {
         return n > 0 && (n & (n - 1)) == 0;
+    }
+
+    /**
+     * 尝试生成优化的乘法代码
+     * @param operand 被乘数
+     * @param multiplier 乘数常量
+     * @param destReg 目标寄存器
+     * @return 如果成功优化返回true，否则返回false
+     */
+    private boolean tryEmitOptimizedMul(Value operand, int multiplier, String destReg) {
+        // 处理特殊情况
+        if (multiplier == 0) {
+            code.emitLine("li " + destReg + ", 0");
+            return true;
+        }
+        if (multiplier == 1) {
+            String opReg = loadValueToReg(operand, "$t8");
+            if (!opReg.equals(destReg)) {
+                code.emitLine("move " + destReg + ", " + opReg);
+            }
+            return true;
+        }
+        if (multiplier == -1) {
+            String opReg = loadValueToReg(operand, "$t8");
+            code.emitLine("subu " + destReg + ", $zero, " + opReg);
+            return true;
+        }
+
+        // 处理负数乘法：x * (-n) = -(x * n)
+        boolean isNegative = multiplier < 0;
+        int absMultiplier = isNegative ? -multiplier : multiplier;
+
+        // 使用MulOptimizer尝试分解乘数为移位和加减法的组合
+        MulOptimizer.MulDecomposition decomp = MulOptimizer.tryDecompose(absMultiplier);
+        if (decomp != null) {
+            emitMulDecomposition(operand, decomp, destReg, isNegative);
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * 生成乘法分解后的代码
+     */
+    private void emitMulDecomposition(Value operand, MulOptimizer.MulDecomposition decomp, String destReg, boolean negate) {
+        String opReg = loadValueToReg(operand, "$t8");
+
+        if (decomp.shifts.size() == 1 && decomp.isAdd.get(0)) {
+            // 单次移位
+            int shift = decomp.shifts.get(0);
+            if (shift == 0) {
+                if (negate) {
+                    code.emitLine("subu " + destReg + ", $zero, " + opReg);
+                } else if (!opReg.equals(destReg)) {
+                    code.emitLine("move " + destReg + ", " + opReg);
+                }
+            } else {
+                code.emitLine("sll " + destReg + ", " + opReg + ", " + shift);
+                if (negate) {
+                    code.emitLine("subu " + destReg + ", $zero, " + destReg);
+                }
+            }
+            return;
+        }
+
+        // 多次操作，需要使用临时寄存器
+        // 第一个操作：初始化结果
+        int firstShift = decomp.shifts.get(0);
+        if (firstShift == 0) {
+            if (!opReg.equals(destReg)) {
+                code.emitLine("move " + destReg + ", " + opReg);
+            }
+        } else {
+            code.emitLine("sll " + destReg + ", " + opReg + ", " + firstShift);
+        }
+
+        // 后续操作
+        for (int i = 1; i < decomp.shifts.size(); i++) {
+            int shift = decomp.shifts.get(i);
+            boolean isAdd = decomp.isAdd.get(i);
+
+            if (shift == 0) {
+                // 直接加减 opReg
+                if (isAdd) {
+                    code.emitLine("addu " + destReg + ", " + destReg + ", " + opReg);
+                } else {
+                    code.emitLine("subu " + destReg + ", " + destReg + ", " + opReg);
+                }
+            } else {
+                // 先移位到临时寄存器，再加减
+                code.emitLine("sll $t9, " + opReg + ", " + shift);
+                if (isAdd) {
+                    code.emitLine("addu " + destReg + ", " + destReg + ", $t9");
+                } else {
+                    code.emitLine("subu " + destReg + ", " + destReg + ", $t9");
+                }
+            }
+        }
+
+        // 如果是负数乘法，取反结果
+        if (negate) {
+            code.emitLine("subu " + destReg + ", $zero, " + destReg);
+        }
     }
 
     /**
