@@ -124,11 +124,11 @@ factorial_b4:
 swap0:
     addiu $sp, $sp, -4
     sw $ra, 0($sp)
-    move $t1, $a0
-    lw $t3, 0($t1)
+    move $t0, $a0
+    lw $t3, 0($t0)
     move $t4, $a1
     lw $t5, 0($t4)
-    sw $t5, 0($t1)
+    sw $t5, 0($t0)
     sw $t3, 0($t4)
     lw $ra, 0($sp)
     addiu $sp, $sp, 4
@@ -203,9 +203,9 @@ map:
     addiu $sp, $sp, -4
     sw $ra, 0($sp)
     la $t9, map_map_cnt_0
-    lw $t1, 0($t9)
+    lw $t0, 0($t9)
     li $t9, 1
-    addu $t2, $t1, $t9
+    addu $t2, $t0, $t9
     la $t9, map_map_cnt_0
     sw $t2, 0($t9)
     li $t8, 31
