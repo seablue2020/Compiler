@@ -143,6 +143,8 @@ public class MipsBuilder {
     private void emitTextSection(Module module) {
         code.emitDirective(".text");
         code.emitLine("jal main"); // 程序入口
+        code.emitLine("li $v0, 10"); // 程序退出syscall
+        code.emitLine("syscall");    // 执行退出
 
         for (Function func : module.functions) {
             if (!func.isBuiltin()) {

@@ -1,5 +1,7 @@
 package llvm.pass;
 
+import llvm.instruction.Instruction;
+import llvm.instruction.PhiInst;
 import llvm.value.BasicBlock;
 import llvm.value.Function;
 
@@ -49,15 +51,21 @@ public class DeadBlockEliminationPass extends Pass {
         
         // 执行删除
         for (BasicBlock bb : toRemove) {
-            // 先断开所有边
+            // 更新后继块中的 PHI 指令，移除来自被删除块的入边
             for (BasicBlock succ : new ArrayList<>(bb.getSuccessors())) {
+                for (Instruction inst : succ.getInstructions()) {
+                    if (inst instanceof PhiInst) {
+                        ((PhiInst) inst).removeIncoming(bb);
+                    }
+                }
                 bb.unlinkFrom(succ);
             }
+            // 断开前驱边
             for (BasicBlock pred : new ArrayList<>(bb.getPredecessors())) {
                 pred.unlinkFrom(bb);
             }
             // 从函数中移除
-            func.getBasicBlocks().remove(bb);
+            func.getBasicBlocks().remove(bb);;
         }
         
         return !toRemove.isEmpty();

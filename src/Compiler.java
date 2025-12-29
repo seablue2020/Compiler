@@ -20,6 +20,8 @@ import llvm.pass.PassManager;
 import llvm.pass.Mem2RegPass;
 import llvm.pass.DeadBlockEliminationPass;
 import llvm.pass.LICMPass;
+import llvm.pass.ConstantFoldingPass;
+import llvm.pass.ConstantPropagationPass;
 import optimizer.cse.CSEPass;
 
 public class Compiler {
@@ -108,14 +110,16 @@ public class Compiler {
                     PassManager passManager = new PassManager();
                     passManager.setDebugMode(false);  // 调试模式
                     
-                    // 添加优化 Pass（顺序很重要）
+                    // 添加优化 Pass（顺序很重要：先常数传播，后常量折叠）
                     passManager.addPass(new Mem2RegPass());  // 先做 mem2reg
                     passManager.addPass(new DeadBlockEliminationPass());  // 删除不可达块
+                    passManager.addPass(new ConstantPropagationPass());  // 常数传播（需要在常量折叠之前）
+                    passManager.addPass(new ConstantFoldingPass());  // 常量折叠
                     passManager.addPass(new LICMPass());      // 循环不变代码外提
                     passManager.addPass(new CSEPass());       // 再做 CSE
+                    passManager.addPass(new DeadBlockEliminationPass());  // 再次删除不可达块
                     // 未来可以添加更多 Pass:
                     // passManager.addPass(new DeadCodeEliminationPass());
-                    // passManager.addPass(new ConstantFoldingPass());
                     
                     // 运行所有 Pass（最多迭代 10 次直到不动点）
                     int iterations = passManager.runUntilFixpoint(module, 10);

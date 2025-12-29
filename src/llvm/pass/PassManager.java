@@ -36,6 +36,9 @@ public class PassManager {
         boolean changed = false;
         
         for (Pass pass : passes) {
+            // 传递调试模式给每个 Pass
+            pass.setDebugMode(debugMode);
+            
             if (debugMode) {
                 System.out.println("[PassManager] Running pass: " + pass.getName());
             }

@@ -8,255 +8,662 @@
     syscall
 .end_macro
 
+.macro PUTCH()
+    li $v0, 11
+    syscall
+.end_macro
+
 .data
-maxn:
-    .word 200004
-N:
+g_default:
     .word 0
-V:
-    .word 0
-sum:
+g_var:
+    .word 20
+G_CON1:
+    .word 203
+G_CON2:
     .word 1
-dp:
-    .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+G_CON3:
+    .word 2
+G_CON4:
+    .word 3
+G_CON_ARR:
+    .word 4, 3, 2, 1
+g_arr:
+    .word 2, 3, 0, 0, 0, 0, 0, 0, 0, 0
+map_map_cnt_0:
+    .word 0
+main_sa_1:
+    .word 0
+main_sb_2:
+    .word 0
+main_sc_3:
+    .word 1
 
 .text
     jal main
-max:
+    li $v0, 10
+    syscall
+factorial:
+    addiu $sp, $sp, -12
+    sw $ra, 8($sp)
+    sw $s0, 4($sp)
+    sw $a0, 0($sp)
+    lw $t8, 0($sp)
+    slt $t0, $t8, $zero
+    move $t1, $t0
+    sne $t2, $t1, $zero
+    bne $t2, $zero, factorial_b1
+    j factorial_b2
+factorial_b1:
+    li $a0, 101
+    PUTCH()
+    li $a0, 114
+    PUTCH()
+    li $a0, 114
+    PUTCH()
+    li $a0, 111
+    PUTCH()
+    li $a0, 114
+    PUTCH()
+    li $a0, 58
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 110
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 61
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    lw $a0, 0($sp)
+    PUTINT()
+    li $a0, 32
+    PUTCH()
+    li $a0, 60
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 48
+    PUTCH()
+    li $a0, 10
+    PUTCH()
+    move $v0, $zero
+    lw $s0, 4($sp)
+    lw $ra, 8($sp)
+    addiu $sp, $sp, 12
+    jr $ra
+factorial_b2:
+    lw $t8, 0($sp)
+    seq $t3, $t8, $zero
+    bne $t3, $zero, factorial_b3
+    j factorial_b4
+factorial_b3:
+    li $v0, 1
+    lw $s0, 4($sp)
+    lw $ra, 8($sp)
+    addiu $sp, $sp, 12
+    jr $ra
+factorial_b4:
+    lw $t8, 0($sp)
+    li $t9, 1
+    subu $t4, $t8, $t9
+    move $a0, $t4
+    jal factorial
+    move $t5, $v0
+    lw $t8, 0($sp)
+    mult $t8, $t5
+    mflo $t6
+    move $v0, $t6
+    lw $s0, 4($sp)
+    lw $ra, 8($sp)
+    addiu $sp, $sp, 12
+    jr $ra
+
+swap0:
     addiu $sp, $sp, -4
     sw $ra, 0($sp)
-    sgt $t2, $a0, $a1
-    move $t3, $t2
-    sne $t4, $t3, $zero
-    bne $t4, $zero, max_b1
-    j max_b2
-max_b1:
-    move $v0, $a0
-    lw $ra, 0($sp)
-    addiu $sp, $sp, 4
-    jr $ra
-max_b2:
-    move $v0, $a1
+    move $t1, $a0
+    lw $t3, 0($t1)
+    move $t4, $a1
+    lw $t5, 0($t4)
+    sw $t5, 0($t1)
+    sw $t3, 0($t4)
     lw $ra, 0($sp)
     addiu $sp, $sp, 4
     jr $ra
 
-main:
-    li $at, -1600076
-    addu $sp, $sp, $at
-    sw $ra, 1600072($sp)
-    sw $s0, 1600068($sp)
-    sw $s1, 1600064($sp)
-    sw $s2, 1600060($sp)
-    sw $s3, 1600056($sp)
-    sw $s4, 1600052($sp)
-    sw $s5, 1600048($sp)
-    sw $s6, 1600044($sp)
-    GETINT()
-    move $t0, $v0
-    la $t9, N
-    sw $t0, 0($t9)
-    GETINT()
-    move $t1, $v0
-    la $t9, V
-    sw $t1, 0($t9)
+copyEven:
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
     addiu $sp, $sp, -8
     sw $zero, 0($sp)
-    li $t8, 1
-    sw $t8, 4($sp)
-    lw $s0, 0($sp)
-    lw $s1, 4($sp)
+    sw $zero, 4($sp)
+    lw $t3, 0($sp)
+    lw $t4, 4($sp)
     addiu $sp, $sp, 8
-    j main_b4
-main_b4:
-    la $t9, N
-    lw $t2, 0($t9)
-    sle $t3, $s1, $t2
-    move $t4, $t3
-    sne $t5, $t4, $zero
-    bne $t5, $zero, main_b5
-    j main_b7
-main_b5:
-    GETINT()
-    move $t6, $v0
-    sw $t6, 1600032($sp)
-    GETINT()
-    move $t7, $v0
-    sw $t7, 1600036($sp)
-    GETINT()
-    move $t0, $v0
-    sw $t0, 1600040($sp)
-    li $t8, 1
-    move $t1, $t8
-    j main_b8
-main_b8:
-    lw $t2, 1600040($sp)
-    sle $t3, $t1, $t2
-    move $t4, $t3
-    sne $t5, $t4, $zero
-    bne $t5, $zero, main_b9
-    j main_b11
-main_b9:
-    lw $t6, 1600032($sp)
-    mult $t1, $t6
-    mflo $t7
-    la $t9, sum
-    lw $t0, 0($t9)
-    move $t2, $sp
-    sll $t9, $t0, 2
-    addu $t2, $t2, $t9
-    sw $t7, 0($t2)
-    lw $t3, 1600036($sp)
-    mult $t1, $t3
-    mflo $t4
-    la $t9, sum
-    lw $t5, 0($t9)
-    li $at, 800016
-    addu $t6, $sp, $at
-    sll $t9, $t5, 2
-    addu $t6, $t6, $t9
-    sw $t4, 0($t6)
-    la $t9, sum
-    lw $t0, 0($t9)
-    li $t9, 1
-    addu $t7, $t0, $t9
-    la $t9, sum
-    sw $t7, 0($t9)
-    lw $t2, 1600040($sp)
-    subu $t3, $t2, $t1
-    sw $t3, 1600040($sp)
-    j main_b10
-main_b10:
-    sll $t5, $t1, 1
-    move $t1, $t5
-    j main_b8
-main_b11:
-    lw $t4, 1600040($sp)
-    sne $t6, $t4, $zero
-    bne $t6, $zero, main_b12
-    j main_b13
-main_b12:
-    lw $t0, 1600040($sp)
-    lw $t7, 1600032($sp)
-    mult $t0, $t7
-    mflo $t2
-    la $t9, sum
-    lw $t3, 0($t9)
-    move $t5, $sp
+    j copyEven_b7
+copyEven_b7:
+    slt $t5, $t3, $a2
+    move $t6, $t5
+    sne $t7, $t6, $zero
+    bne $t7, $zero, copyEven_b8
+    j copyEven_b10
+copyEven_b8:
+    move $t5, $a1
     sll $t9, $t3, 2
     addu $t5, $t5, $t9
-    sw $t2, 0($t5)
-    lw $t4, 1600040($sp)
-    lw $t6, 1600036($sp)
-    mult $t4, $t6
-    mflo $t0
-    la $t9, sum
-    lw $t7, 0($t9)
-    li $at, 800016
-    addu $t3, $sp, $at
-    sll $t9, $t7, 2
-    addu $t3, $t3, $t9
-    sw $t0, 0($t3)
-    la $t9, sum
-    lw $t2, 0($t9)
-    li $t9, 1
-    addu $t5, $t2, $t9
-    la $t9, sum
-    sw $t5, 0($t9)
-    j main_b13
-main_b13:
-    j main_b6
-main_b6:
-    li $t9, 1
-    addu $t4, $s1, $t9
-    addiu $sp, $sp, -8
-    sw $t1, 0($sp)
-    sw $t4, 4($sp)
-    lw $s0, 0($sp)
-    lw $s1, 4($sp)
-    addiu $sp, $sp, 8
-    j main_b4
-main_b7:
-    addiu $sp, $sp, -8
-    sw $s0, 0($sp)
-    li $t8, 1
-    sw $t8, 4($sp)
-    lw $t6, 0($sp)
-    lw $s2, 4($sp)
-    addiu $sp, $sp, 8
-    j main_b14
-main_b14:
-    la $t9, sum
-    lw $t7, 0($t9)
-    sle $t0, $s2, $t7
-    move $t3, $t0
-    sne $t2, $t3, $zero
-    bne $t2, $zero, main_b15
-    j main_b17
-main_b15:
-    la $t9, V
-    lw $t5, 0($t9)
-    move $s3, $sp
-    sll $t9, $s2, 2
-    addu $s3, $s3, $t9
-    li $at, 800016
-    addu $s4, $sp, $at
-    sll $t9, $s2, 2
-    addu $s4, $s4, $t9
-    move $s5, $t5
-    j main_b18
-main_b18:
-    lw $t1, 0($s3)
-    sge $t4, $s5, $t1
-    move $t6, $t4
-    sne $t7, $t6, $zero
-    bne $t7, $zero, main_b19
-    j main_b21
-main_b19:
-    la $s6, dp
-    sll $t9, $s5, 2
-    addu $s6, $s6, $t9
-    lw $t0, 0($s6)
-    lw $t3, 0($s3)
-    subu $t2, $s5, $t3
-    la $t5, dp
-    sll $t9, $t2, 2
+    lw $t6, 0($t5)
+    sra $t9, $t6, 31
+    srl $t9, $t9, 31
+    addu $t9, $t6, $t9
+    sra $t9, $t9, 1
+    sll $t9, $t9, 1
+    subu $t7, $t6, $t9
+    seq $t5, $t7, $zero
+    bne $t5, $zero, copyEven_phi_true_b8
+copyEven_phi_false_b8:
+    move $t7, $t4
+    j copyEven_b12
+copyEven_phi_true_b8:
+    j copyEven_b11
+copyEven_b11:
+    move $t6, $a1
+    sll $t9, $t3, 2
+    addu $t6, $t6, $t9
+    lw $t7, 0($t6)
+    move $t5, $a0
+    sll $t9, $t3, 2
     addu $t5, $t5, $t9
-    lw $t1, 0($t5)
-    lw $t4, 0($s4)
-    addu $t6, $t1, $t4
-    move $a0, $t0
-    move $a1, $t6
-    jal max
-    move $t7, $v0
-    sw $t7, 0($s6)
-    j main_b20
-main_b20:
+    sw $t7, 0($t5)
     li $t9, 1
-    subu $t3, $s5, $t9
-    move $s5, $t3
-    j main_b18
-main_b21:
-    j main_b16
-main_b16:
+    addu $t6, $t4, $t9
+    move $t7, $t6
+    j copyEven_b12
+copyEven_b12:
+    j copyEven_b9
+copyEven_b9:
     li $t9, 1
-    addu $t2, $s2, $t9
+    addu $t5, $t3, $t9
     addiu $sp, $sp, -8
-    sw $s5, 0($sp)
-    sw $t2, 4($sp)
-    lw $t6, 0($sp)
-    lw $s2, 4($sp)
+    sw $t5, 0($sp)
+    sw $t7, 4($sp)
+    lw $t3, 0($sp)
+    lw $t4, 4($sp)
     addiu $sp, $sp, 8
-    j main_b14
-main_b17:
-    la $t9, V
-    lw $t5, 0($t9)
-    la $t1, dp
-    sll $t9, $t5, 2
-    addu $t1, $t1, $t9
-    lw $t4, 0($t1)
-    move $a0, $t4
+    j copyEven_b7
+copyEven_b10:
+    move $v0, $t4
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
+    jr $ra
+
+map:
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
+    la $t9, map_map_cnt_0
+    lw $t1, 0($t9)
+    li $t9, 1
+    addu $t2, $t1, $t9
+    la $t9, map_map_cnt_0
+    sw $t2, 0($t9)
+    li $t8, 31
+    addu $t3, $t8, $a0
+    la $t9, map_map_cnt_0
+    lw $t4, 0($t9)
+    addu $t5, $t3, $t4
+    sll $t6, $t5, 2
+    addu $t6, $t6, $t5
+    addiu $sp, $sp, -8
+    sw $t6, 0($sp)
+    li $t9, 2021161081
+    mult $t6, $t9
+    mfhi $t9
+    sra $t9, $t9, 3
+    srl $t8, $t6, 31
+    addu $t9, $t9, $t8
+    sw $t9, 4($sp)
+    lw $t8, 4($sp)
+    sll $t7, $t8, 4
+    addu $t7, $t7, $t8
+    lw $t9, 0($sp)
+    subu $t7, $t9, $t7
+    addiu $sp, $sp, 8
+    move $v0, $t7
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
+    jr $ra
+
+meow:
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
+    li $a0, 109
+    PUTCH()
+    li $a0, 101
+    PUTCH()
+    li $a0, 111
+    PUTCH()
+    li $a0, 119
+    PUTCH()
+    li $a0, 126
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 109
+    PUTCH()
+    li $a0, 101
+    PUTCH()
+    li $a0, 111
+    PUTCH()
+    li $a0, 119
+    PUTCH()
+    li $a0, 126
+    PUTCH()
+    li $a0, 10
+    PUTCH()
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
+    jr $ra
+
+getArr:
+    addiu $sp, $sp, -24
+    sw $ra, 20($sp)
+    sw $s0, 16($sp)
+    sw $s1, 12($sp)
+    sw $s2, 8($sp)
+    sw $a0, 0($sp)
+    sw $a1, 4($sp)
+    move $s2, $zero
+    j getArr_b16
+getArr_b16:
+    lw $t9, 4($sp)
+    slt $t0, $s2, $t9
+    move $t1, $t0
+    sne $t2, $t1, $zero
+    bne $t2, $zero, getArr_b17
+    j getArr_b19
+getArr_b17:
+    GETINT()
+    move $t3, $v0
+    lw $t4, 0($sp)
+    sll $t9, $s2, 2
+    addu $t4, $t4, $t9
+    sw $t3, 0($t4)
+    j getArr_b18
+getArr_b18:
+    li $t9, 1
+    addu $t5, $s2, $t9
+    move $s2, $t5
+    j getArr_b16
+getArr_b19:
+    lw $s0, 16($sp)
+    lw $s1, 12($sp)
+    lw $s2, 8($sp)
+    lw $ra, 20($sp)
+    addiu $sp, $sp, 24
+    jr $ra
+
+main:
+    addiu $sp, $sp, -56
+    sw $ra, 52($sp)
+    sw $s0, 48($sp)
+    sw $s1, 44($sp)
+    sw $s2, 40($sp)
+    sw $s3, 36($sp)
+    sw $s4, 32($sp)
+    li $a0, 50
+    PUTCH()
+    li $a0, 51
+    PUTCH()
+    li $a0, 51
+    PUTCH()
+    li $a0, 55
+    PUTCH()
+    li $a0, 49
+    PUTCH()
+    li $a0, 48
+    PUTCH()
+    li $a0, 49
+    PUTCH()
+    li $a0, 53
+    PUTCH()
+    li $a0, 10
+    PUTCH()
+    GETINT()
+    move $t0, $v0
+    addiu $s0, $sp, 20
+    sw $t0, 0($s0)
+    move $s1, $sp
+    move $a0, $s1
+    li $a1, 3
+    jal getArr
+    move $a0, $s1
+    move $a1, $s0
+    jal swap0
+    jal meow
+    li $a0, -1
+    jal factorial
+    move $t1, $v0
+    li $a0, 6
+    jal factorial
+    move $t2, $v0
+    move $a0, $t2
+    jal map
+    move $t3, $v0
+    move $a0, $t3
     PUTINT()
+    li $a0, 10
+    PUTCH()
+    lw $t4, 0($s1)
+    move $a0, $t4
+    jal map
+    move $s2, $v0
+    li $a0, 32
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    move $a0, $s2
+    PUTINT()
+    li $a0, 120
+    PUTCH()
+    li $a0, 10
+    PUTCH()
+    la $t5, g_arr
+    move $a0, $s1
+    move $a1, $t5
+    li $a2, 5
+    jal copyEven
+    move $t6, $v0
+    move $a0, $t6
+    jal map
+    move $t7, $v0
+    move $a0, $t7
+    PUTINT()
+    li $a0, 10
+    PUTCH()
+    j main_b22
+main_b22:
+    la $t9, G_CON1
+    lw $t0, 0($t9)
+    la $t9, G_CON2
+    lw $t1, 0($t9)
+    sne $t2, $t0, $t1
+    bne $t2, $zero, main_b23
+    j main_b24
+main_b23:
+    li $t8, 2
+    move $t3, $t8
+    j main_b25
+main_b24:
+    li $t8, 101
+    move $t3, $t8
+    j main_b25
+main_b25:
+    j main_b26
+main_b26:
+    li $t9, 10
+    addu $s3, $t3, $t9
+    j main_b27
+main_b27:
+    j main_b30
+main_b30:
+    j main_b36
+main_b36:
+    li $a0, 2
+    jal map
+    move $t4, $v0
+    sne $t5, $t4, $zero
+    bne $t5, $zero, main_b33
+    j main_b35
+main_b35:
+    j main_b33
+main_b33:
+    li $t9, 10
+    addu $s4, $s3, $t9
+    j main_b34
+main_b34:
+    move $a0, $s4
+    jal map
+    move $t6, $v0
+    move $a0, $t6
+    PUTINT()
+    li $a0, 10
+    PUTCH()
+    sw $zero, 24($sp)
+    li $t8, 1
+    sw $t8, 28($sp)
+    move $t7, $s4
+    j main_b37
+main_b37:
+    lw $t0, 24($sp)
+    li $t9, 2
+    slt $t1, $t0, $t9
+    move $t2, $t1
+    sne $t3, $t2, $zero
+    bne $t3, $zero, main_b38
+    j main_b40
+main_b38:
+    li $t9, 1
+    addu $t4, $t7, $t9
+    j main_b39
+main_b39:
+    lw $t5, 24($sp)
+    li $t9, 2
+    addu $t6, $t5, $t9
+    sw $t6, 24($sp)
+    move $t7, $t4
+    j main_b37
+main_b40:
+    sw $zero, 24($sp)
+    li $t8, 1
+    sw $t8, 28($sp)
+    move $t0, $t7
+    j main_b41
+main_b41:
+    j main_b42
+main_b42:
+    lw $t1, 24($sp)
+    li $t9, 5
+    sge $t2, $t1, $t9
+    move $t3, $t2
+    sne $t5, $t3, $zero
+    bne $t5, $zero, main_b45
+    j main_b46
+main_b45:
+    j main_b44
+main_b46:
+    lw $t6, 24($sp)
+    li $t9, 2
+    seq $t4, $t6, $t9
+    bne $t4, $zero, main_b48
+    j main_b49
+main_b48:
+    move $t1, $t0
+    j main_b43
+main_b49:
+    li $t9, 2
+    addu $t7, $t0, $t9
+    j main_b50
+main_b50:
+    j main_b47
+main_b47:
+    move $t1, $t7
+    j main_b43
+main_b43:
+    lw $t2, 24($sp)
+    li $t9, 1
+    addu $t3, $t2, $t9
+    sw $t3, 24($sp)
+    move $t0, $t1
+    j main_b41
+main_b44:
+    sw $zero, 24($sp)
+    move $t5, $t0
+    j main_b51
+main_b51:
+    lw $t6, 24($sp)
+    li $t9, 3
+    slt $t4, $t6, $t9
+    move $t7, $t4
+    sne $t2, $t7, $zero
+    bne $t2, $zero, main_b52
+    j main_b54
+main_b52:
+    lw $t1, 24($sp)
+    li $t9, 1
+    addu $t0, $t1, $t9
+    sw $t0, 24($sp)
+    li $t9, 1
+    addu $t3, $t5, $t9
+    j main_b53
+main_b53:
+    move $t5, $t3
+    j main_b51
+main_b54:
+    sw $zero, 24($sp)
+    move $t6, $t5
+    j main_b55
+main_b55:
+    j main_b56
+main_b56:
+    lw $t4, 24($sp)
+    li $t9, 2
+    sge $t7, $t4, $t9
+    move $t2, $t7
+    sne $t1, $t2, $zero
+    bne $t1, $zero, main_b59
+    j main_b60
+main_b59:
+    j main_b58
+main_b60:
+    li $t9, 1
+    addu $t0, $t6, $t9
+    lw $t3, 24($sp)
+    li $t9, 1
+    addu $t5, $t3, $t9
+    sw $t5, 24($sp)
+    j main_b57
+main_b57:
+    move $t6, $t0
+    j main_b55
+main_b58:
+    move $t4, $t6
+    j main_b61
+main_b61:
+    lw $t7, 24($sp)
+    li $t9, 1
+    sle $t2, $t7, $t9
+    move $t1, $t2
+    sne $t3, $t1, $zero
+    bne $t3, $zero, main_b62
+    j main_b64
+main_b62:
+    li $t9, 1
+    addu $t5, $t4, $t9
+    j main_b63
+main_b63:
+    move $t4, $t5
+    j main_b61
+main_b64:
+    move $t0, $t4
+    j main_b65
+main_b65:
+    j main_b66
+main_b66:
+    lw $t6, 24($sp)
+    li $t9, 5
+    sge $t7, $t6, $t9
+    move $t2, $t7
+    sne $t1, $t2, $zero
+    bne $t1, $zero, main_b69
+    j main_b70
+main_b69:
+    j main_b68
+main_b70:
+    li $t9, 1
+    addu $t3, $t0, $t9
+    j main_b67
+main_b67:
+    lw $t5, 24($sp)
+    li $t9, 1
+    addu $t4, $t5, $t9
+    sw $t4, 24($sp)
+    move $t0, $t3
+    j main_b65
+main_b68:
+    sw $zero, 24($sp)
+    move $t6, $t0
+    j main_b71
+main_b71:
+    j main_b72
+main_b72:
+    li $t9, 1
+    addu $t7, $t6, $t9
+    lw $t2, 24($sp)
+    li $t9, 10
+    sgt $t1, $t2, $t9
+    move $t5, $t1
+    sne $t4, $t5, $zero
+    bne $t4, $zero, main_b75
+    j main_b76
+main_b75:
+    j main_b74
+main_b76:
+    lw $t3, 24($sp)
+    li $t9, 1
+    addu $t0, $t3, $t9
+    sw $t0, 24($sp)
+    j main_b73
+main_b73:
+    move $t6, $t7
+    j main_b71
+main_b74:
+    move $a0, $t7
+    jal map
+    move $t6, $v0
+    move $a0, $t6
+    PUTINT()
+    li $a0, 10
+    PUTCH()
+    la $t9, g_default
+    lw $t2, 0($t9)
+    move $a0, $t2
+    PUTINT()
+    li $a0, 10
+    PUTCH()
+    li $a0, 116
+    PUTCH()
+    li $a0, 101
+    PUTCH()
+    li $a0, 115
+    PUTCH()
+    li $a0, 116
+    PUTCH()
+    li $a0, 32
+    PUTCH()
+    li $a0, 102
+    PUTCH()
+    li $a0, 105
+    PUTCH()
+    li $a0, 110
+    PUTCH()
+    li $a0, 105
+    PUTCH()
+    li $a0, 115
+    PUTCH()
+    li $a0, 104
+    PUTCH()
+    li $a0, 101
+    PUTCH()
+    li $a0, 100
+    PUTCH()
+    li $a0, 33
+    PUTCH()
+    li $a0, 10
+    PUTCH()
     move $v0, $zero
     li $v0, 10
     syscall

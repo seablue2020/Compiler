@@ -10,6 +10,7 @@ import llvm.value.Function;
 public abstract class Pass {
     
     protected final String name;
+    protected boolean debugMode = false;
     
     public Pass(String name) {
         this.name = name;
@@ -17,6 +18,13 @@ public abstract class Pass {
     
     public String getName() {
         return name;
+    }
+    
+    /**
+     * 设置调试模式
+     */
+    public void setDebugMode(boolean debug) {
+        this.debugMode = debug;
     }
     
     /**
