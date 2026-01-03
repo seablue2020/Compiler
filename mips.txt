@@ -1,9 +1,0 @@
-.text
-    jal main
-    li $v0, 10
-    syscall
-main:
-    j main_b2
-main_b2:
-    li $v0, 10
-    syscall
