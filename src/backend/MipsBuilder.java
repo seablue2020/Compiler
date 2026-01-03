@@ -21,6 +21,9 @@ public class MipsBuilder {
     private int currentStackSize;
     // 追踪 $sp 相对于函数入口时的额外偏移（用于函数调用时传递额外参数）
     private int spAdjustment = 0;
+    // Lazy prologue 开关与状态
+    private boolean useLazyPrologue = false;
+    private boolean prologueEmitted = false;
     // 收集使用到的getint, putint, putch, putstr等内置函数
     private Set<String> usedBuiltins = new HashSet<>();
     private Function currentFunction;
@@ -66,6 +69,7 @@ public class MipsBuilder {
             code.emitDirective(".end_macro");
             code.emitNewLine();
         }
+
         if (usedBuiltins.contains("@putint")) {
             code.emitDirective(".macro PUTINT()");
             code.emitLine("li $v0, 1");
@@ -153,8 +157,27 @@ public class MipsBuilder {
         }
     }
 
+    /**
+     * 判断是否可以使用 lazy prologue：
+     * 仅在有函数调用、无局部 alloca、不使用 $s 寄存器、需要栈但不是 main 时启用。
+     * 
+     * 关键：如果函数使用了 $s 寄存器，必须在入口保存（因为 $s 是 callee-saved），
+     * 不能延迟到第一次函数调用时才保存。
+     */
+    private boolean canUseLazyPrologue(Function function) {
+        if (function.getName().equals("@main")) return false;
+        if (allocResult == null) return false;
+        if (!allocResult.hasFunctionCall) return false;
+        if (currentStackSize == 0) return false;
+        if (!allocResult.allocaOffsets.isEmpty()) return false;
+        // 如果使用了 $s 寄存器，必须立即保存，不能 lazy
+        if (!allocResult.usedSavedRegs.isEmpty()) return false;
+        return true;
+    }
+
     // 记录参数对应的 alloca 指令（用于优化）
     private Map<Argument, AllocaInst> argToAlloca = new HashMap<>();
+    private Map<AllocaInst, Argument> allocaToArg = new HashMap<>();
 
     /**
      * 生成函数代码
@@ -165,29 +188,33 @@ public class MipsBuilder {
         
         // 清空参数到 alloca 的映射
         argToAlloca.clear();
+        allocaToArg.clear();
         
         // 重置 sp 调整量
         spAdjustment = 0;
-
         // 进行寄存器分配
         RegisterAllocator allocator = new RegisterAllocator();
         allocResult = allocator.allocate(function);
         currentStackSize = allocResult.totalStackSize;
+
+        // 重置 lazy prologue 状态（依赖分配结果）
+        useLazyPrologue = canUseLazyPrologue(function);
+        prologueEmitted = false;
         
         // 分析参数到 alloca 的映射（用于优化）
         analyzeArgToAlloca(function);
 
         code.emitLabel(funcName);
 
-        // 函数序言（包含参数保存）
-        emitPrologue(function);
+        // 非 lazy 场景直接输出序言
+        if (!useLazyPrologue) {
+            emitPrologue(function);
+        }
 
         // 生成基本块代码
         for (BasicBlock bb : function.getBasicBlocks()) {
             emitBasicBlock(bb, function);
         }
-
-        code.emitNewLine();
     }
     
     /**
@@ -209,6 +236,7 @@ public class MipsBuilder {
                 // 如果是 store 参数到 alloca
                 if (value instanceof Argument && pointer instanceof AllocaInst) {
                     argToAlloca.put((Argument) value, (AllocaInst) pointer);
+                    allocaToArg.put((AllocaInst) pointer, (Argument) value);
                 }
             }
         }
@@ -218,6 +246,7 @@ public class MipsBuilder {
      * 生成函数序言
      */
     private void emitPrologue(Function function) {
+        prologueEmitted = true;
         // main 函数不需要保存任何寄存器（使用 syscall 10 退出，永远不返回）
         boolean isMain = function.getName().equals("@main");
 
@@ -415,8 +444,23 @@ public class MipsBuilder {
             code.emitLine("la $t9, " + name);
             code.emitLine("lw " + destReg + ", 0($t9)");
         } else if (pointer instanceof AllocaInst) {
-            int offset = allocResult.allocaOffsets.get(pointer);
-            code.emitLine("lw " + destReg + ", " + offset + "($sp)");
+            // 对应参数的 alloca 在 lazy 模式下可直接从实参位置读取，避免提前建栈
+            if (useLazyPrologue && !prologueEmitted && allocaToArg.containsKey(pointer)) {
+                Argument arg = allocaToArg.get(pointer);
+                int argIndex = currentFunction.getArguments().indexOf(arg);
+                if (argIndex >= 0 && argIndex < 4) {
+                    String argReg = "$a" + argIndex;
+                    if (!destReg.equals(argReg)) {
+                        code.emitLine("move " + destReg + ", " + argReg);
+                    }
+                } else if (argIndex >= 4) {
+                    int callerOffset = spAdjustment + (argIndex - 4) * 4;
+                    code.emitLine("lw " + destReg + ", " + callerOffset + "($sp)");
+                }
+            } else {
+                int offset = allocResult.allocaOffsets.get(pointer);
+                code.emitLine("lw " + destReg + ", " + offset + "($sp)");
+            }
         } else if (pointer instanceof Argument) {
             Integer offset = allocResult.allocaOffsets.get(pointer);
             if (offset != null) {
@@ -1220,6 +1264,9 @@ public class MipsBuilder {
             // main函数使用syscall退出
             code.emitLine("li $v0, 10");
             code.emitLine("syscall");
+        } else if (useLazyPrologue && !prologueEmitted) {
+            // 未建立栈帧的路径，直接返回
+            code.emitLine("jr $ra");
         } else {
             // 其他函数正常返回
             emitEpilogue(function);
@@ -1269,6 +1316,11 @@ public class MipsBuilder {
 
         // 保存调用者保存的寄存器（$t0-$t9, $a0-$a3）
         // 简化处理：只保存$a0-$a3如果有参数的话
+
+        // 对普通函数调用，如果使用 lazy prologue 且尚未生成，则先生成
+        if (useLazyPrologue && !prologueEmitted) {
+            emitPrologue(currentFunction);
+        }
 
         // 传递额外参数（第5个及以后）
         // 关键：在每次修改 $sp 后，必须同步更新 spAdjustment
@@ -1435,6 +1487,9 @@ public class MipsBuilder {
             
             if (argIndex >= 0 && argIndex < 4) {
                 // 前4个参数
+                if (useLazyPrologue && !prologueEmitted) {
+                    return "$a" + argIndex;
+                }
                 if (allocResult.argOffsets.containsKey(arg)) {
                     // 参数已保存到栈上，从栈加载
                     // 需要加上 spAdjustment 来调整偏移
@@ -1447,6 +1502,11 @@ public class MipsBuilder {
                 }
             } else if (argIndex >= 4) {
                 // 第5个及以后的参数在调用者栈帧中
+                if (useLazyPrologue && !prologueEmitted) {
+                    int callerOffset = spAdjustment + (argIndex - 4) * 4;
+                    code.emitLine("lw " + tempReg + ", " + callerOffset + "($sp)");
+                    return tempReg;
+                }
                 // 需要加上 spAdjustment 来调整偏移
                 int callerOffset = currentStackSize + spAdjustment + (argIndex - 4) * 4;
                 code.emitLine("lw " + tempReg + ", " + callerOffset + "($sp)");
