@@ -137,9 +137,15 @@ public class RegisterAllocator {
 
         // 6. 计算总栈大小
         // 栈布局: [局部变量 + 参数保存] [溢出区] [$s寄存器] [$ra]
-        int savedRegsSize = result.usedSavedRegs.size() * 4; 
-        if (result.hasFunctionCall || !function.getName().equals("main")) {
-            savedRegsSize += 4; // $ra
+        // main 函数不需要保存任何寄存器（使用 syscall 10 退出，永远不返回）
+        boolean isMain = function.getName().equals("@main");
+        int savedRegsSize = 0;
+        if (!isMain) {
+            savedRegsSize = result.usedSavedRegs.size() * 4;
+            // 只有调用其他函数时才需要保存 $ra
+            if (result.hasFunctionCall) {
+                savedRegsSize += 4; // $ra
+            }
         }
         result.totalStackSize = spillEnd + savedRegsSize;
         

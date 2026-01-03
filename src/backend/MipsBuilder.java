@@ -218,25 +218,32 @@ public class MipsBuilder {
      * 生成函数序言
      */
     private void emitPrologue(Function function) {
+        // main 函数不需要保存任何寄存器（使用 syscall 10 退出，永远不返回）
+        boolean isMain = function.getName().equals("@main");
+
         // 分配栈空间
         if (currentStackSize > 0) {
             emitAddi("$sp", "$sp", -currentStackSize);
         }
 
-        // 只在需要时保存 $ra
-        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+        // main 函数不需要保存 $ra
+        // 其他函数只在有函数调用时保存 $ra（叶子函数不需要保存）
+        if (allocResult.hasFunctionCall && !isMain) {
             int raOffset = currentStackSize - 4;
             code.emitLine("sw $ra, " + raOffset + "($sp)");
         }
 
-        // 保存使用的$s寄存器
+        // main 函数不需要保存 $s 寄存器（永远不返回）
+        // 其他函数需要保存使用的 $s 寄存器
         int offset = currentStackSize - 4;
-        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+        if (allocResult.hasFunctionCall && !isMain) {
             offset -= 4; // $ra 已经占用了一个位置
         }
-        for (String reg : allocResult.usedSavedRegs) {
-            code.emitLine("sw " + reg + ", " + offset + "($sp)");
-            offset -= 4;
+        if (!isMain) {
+            for (String reg : allocResult.usedSavedRegs) {
+                code.emitLine("sw " + reg + ", " + offset + "($sp)");
+                offset -= 4;
+            }
         }
 
         // 保存参数：优先保存到对应的 alloca 位置，否则保存到 argOffset
@@ -286,7 +293,7 @@ public class MipsBuilder {
     private void emitEpilogue(Function function) {
         // 恢复 $s 寄存器（逆序）
         int offset = currentStackSize - 4;
-        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+        if (allocResult.hasFunctionCall) {
             offset -= 4;
         }
         List<String> savedRegs = new ArrayList<>(allocResult.usedSavedRegs);
@@ -295,8 +302,8 @@ public class MipsBuilder {
             offset -= 4;
         }
 
-        // 恢复 $ra
-        if (allocResult.hasFunctionCall || !function.getName().equals("main")) {
+        // 恢复 $ra（只有有函数调用时才需要）
+        if (allocResult.hasFunctionCall) {
             int raOffset = currentStackSize - 4;
             code.emitLine("lw $ra, " + raOffset + "($sp)");
         }
@@ -1027,6 +1034,7 @@ public class MipsBuilder {
 
             BasicBlock trueBlock = inst.getTrueBlock();
             BasicBlock falseBlock = inst.getFalseBlock();
+            
             String trueLabel = funcName + "_" + trueBlock.getName();
             String falseLabel = funcName + "_" + falseBlock.getName();
 
@@ -1081,6 +1089,46 @@ public class MipsBuilder {
             }
         }
         return false;
+    }
+
+    /**
+     * 跳转线程化：获取无条件跳转链的最终目标块
+     * 如果目标块只有一个无条件跳转且没有Phi节点，则跟踪到最终目标
+     */
+    private BasicBlock getJumpTarget(BasicBlock block) {
+        Set<BasicBlock> visited = new HashSet<>();
+        BasicBlock current = block;
+        
+        while (!visited.contains(current)) {
+            visited.add(current);
+            
+            // 检查是否只有一个无条件跳转（可能还有Phi，但如果有Phi就不能跳过）
+            List<Instruction> instructions = current.getInstructions();
+            if (instructions.isEmpty()) {
+                break;
+            }
+            
+            // 过滤掉Phi指令，检查剩下的指令
+            List<Instruction> nonPhiInsts = new ArrayList<>();
+            for (Instruction inst : instructions) {
+                if (!(inst instanceof PhiInst)) {
+                    nonPhiInsts.add(inst);
+                }
+            }
+            
+            // 如果只有一个无条件跳转，且当前块没有Phi节点
+            if (nonPhiInsts.size() == 1 && 
+                nonPhiInsts.get(0) instanceof BranchInst &&
+                !hasPhiNodes(current)) {
+                BranchInst br = (BranchInst) nonPhiInsts.get(0);
+                if (!br.isConditional()) {
+                    current = br.getTrueBlock();
+                    continue;
+                }
+            }
+            break;
+        }
+        return current;
     }
     
     /**
@@ -1154,18 +1202,21 @@ public class MipsBuilder {
      * 生成返回指令
      */
     private void emitReturn(ReturnInst inst, Function function) {
+        // 判断是否是main函数
+        String funcName = function.getName().substring(1);
+        boolean isMain = funcName.equals("main");
+
         Value retVal = inst.getReturnValue();
 
-        if (retVal != null) {
+        // main 函数不需要设置返回值（因为后面直接 syscall 10 退出，$v0 会被覆盖）
+        if (retVal != null && !isMain) {
             String retReg = loadValueToReg(retVal, "$v0");
             if (!retReg.equals("$v0")) {
                 code.emitLine("move $v0, " + retReg);
             }
         }
 
-        // 判断是否是main函数
-        String funcName = function.getName().substring(1);
-        if (funcName.equals("main")) {
+        if (isMain) {
             // main函数使用syscall退出
             code.emitLine("li $v0, 10");
             code.emitLine("syscall");
