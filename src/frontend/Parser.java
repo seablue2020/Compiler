@@ -653,8 +653,15 @@ public class Parser {
         }
 
         // LVal
-        Expr.LVal lval = parseLVal();
-        return new Expr.PrimaryExpLVal(lval);
+        if (check(TokenType.IDENTIFIER)) {
+            Expr.LVal lval = parseLVal();
+            return new Expr.PrimaryExpLVal(lval);
+        }
+
+        // Error case: unexpected token, create a dummy identifier token for error recovery
+        Token dummyToken = new Token(TokenType.IDENTIFIER, "", previous().getLineNumber());
+        Expr.LVal errorLval = new Expr.LVal(dummyToken, null);
+        return new Expr.PrimaryExpLVal(errorLval);
     }
 
     // LVal → Ident { '[' Exp ']' }
