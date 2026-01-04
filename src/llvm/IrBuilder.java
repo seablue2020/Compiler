@@ -466,7 +466,7 @@ public class IrBuilder implements Decl.Visitor<Value>, Expr.Visitor<Value>, Stmt
                     symbolTable.put(param.identifier.getContent(), arg);
                 } else {
                     // For scalar parameters, allocate and store
-                    AllocaInst alloca = new AllocaInst(arg.getType(), "%" + param.identifier.getContent() + ".addr");
+                    AllocaInst alloca = new AllocaInst(arg.getType(), nextTemp());
                     currentBlock.addInstruction(alloca);
 
                     StoreInst store = new StoreInst(arg, alloca);
